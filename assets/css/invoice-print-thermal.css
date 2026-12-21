@@ -1,0 +1,120 @@
+/* ==========================================================================
+   Stylesheet Cetak Invoice Thermal 80mm - Kahfi Konveksi
+   Palet Resmi: Hitam (#0B0B0C), Putih (#FFFFFF), Kuning (#FACC15)
+   ========================================================================== */
+
+:root {
+  --print-black: #0B0B0C;
+  --print-yellow: #FACC15;
+  --print-yellow-soft: #FEF9C3;
+  --print-white: #FFFFFF;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  padding: 12px;
+  background: #E5E7EB;
+  color: var(--print-black);
+  font-family: 'Plus Jakarta Sans', 'Inter', Arial, sans-serif;
+  font-size: 11px;
+  line-height: 1.4;
+  -webkit-print-color-adjust: exact !important;
+  print-color-adjust: exact !important;
+}
+
+.print-toolbar {
+  max-width: 340px;
+  margin: 0 auto 12px;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  background: var(--print-black);
+  color: var(--print-white);
+  padding: 10px 12px;
+  border-radius: 8px;
+}
+
+.print-toolbar .btn-print {
+  background: var(--print-yellow);
+  color: var(--print-black);
+  border: 1px solid var(--print-black);
+  padding: 6px 10px;
+  border-radius: 6px;
+  font-weight: 700;
+  cursor: pointer;
+  text-decoration: none;
+  font-size: 11.5px;
+}
+
+.print-toolbar .btn-secondary {
+  background: #161618;
+  color: var(--print-white);
+  border: 1px solid #3F3F46;
+  padding: 6px 10px;
+  border-radius: 6px;
+  font-weight: 600;
+  cursor: pointer;
+  text-decoration: none;
+  font-size: 11.5px;
+}
+
+.invoice-sheet {
+  max-width: 320px;
+  margin: 0 auto;
+  background: var(--print-white);
+  border: 2px solid var(--print-black);
+  padding: 14px;
+}
+
+.kop-header {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-bottom: 10px;
+  border-bottom: 3px solid var(--print-yellow);
+  margin-bottom: 10px;
+}
+
+.kop-brand { display: flex; align-items: center; gap: 10px; }
+.kop-logo { width: 42px; height: 42px; object-fit: contain; background: var(--print-black); border-radius: 6px; padding: 2px; }
+.kop-title { margin: 0; font-size: 15px; font-weight: 800; }
+.kop-sub { margin: 1px 0 0; font-size: 10px; color: #3F3F46; }
+.kop-invoice-badge .doc-label { display: inline-block; background: var(--print-black); color: var(--print-yellow); padding: 2px 8px; font-weight: 800; font-size: 10.5px; border-radius: 4px; }
+.kop-invoice-badge .doc-no { margin-top: 4px; font-size: 13px; font-weight: 800; }
+
+.meta-grid { display: grid; grid-template-columns: 1fr; gap: 8px; margin-bottom: 10px; padding: 8px; background: #F8F8F6; border: 1px solid var(--print-black); }
+.meta-label { font-size: 9.5px; font-weight: 700; text-transform: uppercase; color: #52525B; }
+.meta-value { font-weight: 700; }
+
+.items-table { width: 100%; border-collapse: collapse; margin-bottom: 10px; }
+.items-table th { background: var(--print-black); color: var(--print-white); padding: 5px 4px; font-size: 10px; border-bottom: 2px solid var(--print-yellow); }
+.items-table td { padding: 5px 4px; border-bottom: 1px solid #D4D4D8; font-size: 10.5px; }
+.size-col { display: none; }
+.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.center { text-align: center; }
+
+.bottom-grid { display: grid; grid-template-columns: 1fr; gap: 10px; }
+.note-panel { background: var(--print-yellow-soft); border: 1px solid var(--print-black); padding: 8px; font-size: 10.5px; }
+.totals-table { width: 100%; border-collapse: collapse; }
+.totals-table td { padding: 4px 6px; border-bottom: 1px solid #E4E4E0; }
+.totals-table tr.grand-row td { background: var(--print-black); color: var(--print-yellow); font-weight: 800; font-size: 12px; }
+.totals-table tr.remaining-row td { background: var(--print-yellow-soft); font-weight: 800; border: 1px solid var(--print-black); }
+
+.status-pill { display: inline-block; padding: 2px 8px; border-radius: 999px; font-weight: 800; font-size: 10px; }
+.status-Lunas { background: var(--print-black); color: var(--print-yellow); }
+.status-DP { background: var(--print-yellow); color: var(--print-black); border: 1px solid var(--print-black); }
+.status-Cicilan { background: var(--print-yellow-soft); color: var(--print-black); border: 1px solid var(--print-black); }
+
+.signature-row { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-top: 18px; text-align: center; }
+.sig-box { padding-top: 30px; border-top: 1px solid var(--print-black); font-size: 10px; font-weight: 600; }
+
+@media print {
+  @page { size: 80mm auto; margin: 4mm; }
+  body { background: #FFFFFF; padding: 0; }
+  .print-toolbar { display: none !important; }
+  .invoice-sheet { border: none; max-width: 100%; padding: 0; }
+}

@@ -1,0 +1,21 @@
+{
+  "version": 2,
+  "functions": {
+    "public/*.php": {
+      "runtime": "vercel-php@0.7.3"
+    }
+  },
+  "routes": [
+    {
+      "src": "^/$",
+      "status": 302,
+      "headers": {
+        "Location": "/public/index.php"
+      }
+    },
+    {
+      "src": "^/assets/(.*)$",
+      "dest": "/assets/$1"
+    }
+  ]
+}
