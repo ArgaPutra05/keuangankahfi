@@ -1,11 +1,15 @@
 {
   "version": 2,
   "functions": {
-    "public/*.php": {
+    "api/index.php": {
       "runtime": "vercel-php@0.7.3"
     }
   },
   "routes": [
+    {
+      "src": "^/assets/(.*)$",
+      "dest": "/assets/$1"
+    },
     {
       "src": "^/$",
       "status": 302,
@@ -14,8 +18,12 @@
       }
     },
     {
-      "src": "^/assets/(.*)$",
-      "dest": "/assets/$1"
+      "src": "^/public/[a-zA-Z0-9_]+\\.php$",
+      "dest": "/api/index.php"
+    },
+    {
+      "src": "^/[a-zA-Z0-9_]+\\.php$",
+      "dest": "/api/index.php"
     }
   ]
 }
