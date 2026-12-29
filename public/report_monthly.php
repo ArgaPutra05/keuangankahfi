@@ -131,16 +131,20 @@ if ($belanjaKainBahan > 0) {
 // ---------------------------------------------------------------------------
 // 4. Laporan Penjualan Bulanan + Komposisi HPP Order
 // ---------------------------------------------------------------------------
+$orderTypesExpr = db_is_pgsql()
+    ? "STRING_AGG(DISTINCT it.product_name, ', ')"
+    : "GROUP_CONCAT(DISTINCT it.product_name ORDER BY it.id ASC SEPARATOR ', ')";
+
 $stmtSales = $pdo->prepare(
     "SELECT
         i.*,
         COALESCE(SUM(it.total_qty), 0) AS total_pcs,
-        GROUP_CONCAT(DISTINCT it.product_name ORDER BY it.id ASC SEPARATOR ', ') AS order_types,
+        {$orderTypesExpr} AS order_types,
         (SELECT COALESCE(SUM(p.amount), 0) FROM invoice_payments p WHERE p.invoice_id = i.id AND p.payment_type = 'DP') AS dp_amount,
-        COALESCE(h.belanja_amount, 0) AS hpp_belanja,
-        COALESCE(h.jahit_amount, 0) AS hpp_jahit,
-        COALESCE(h.bordir_amount, 0) AS hpp_bordir,
-        COALESCE(h.jersey_amount, 0) AS hpp_jersey
+        COALESCE(MAX(h.belanja_amount), 0) AS hpp_belanja,
+        COALESCE(MAX(h.jahit_amount), 0) AS hpp_jahit,
+        COALESCE(MAX(h.bordir_amount), 0) AS hpp_bordir,
+        COALESCE(MAX(h.jersey_amount), 0) AS hpp_jersey
      FROM invoices i
      LEFT JOIN invoice_items it ON it.invoice_id = i.id
      LEFT JOIN order_hpp_costs h ON h.invoice_id = i.id

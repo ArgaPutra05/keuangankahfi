@@ -29,16 +29,29 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'save_
             $stmtOldHpp->execute([':id' => $invId]);
             $oldHpp = $stmtOldHpp->fetch() ?: null;
 
-            $stmtHpp = $pdo->prepare(
-                "INSERT INTO order_hpp_costs (invoice_id, belanja_amount, jahit_amount, bordir_amount, jersey_amount, notes)
-                 VALUES (:invoice_id, :belanja, :jahit, :bordir, :jersey, :notes)
-                 ON DUPLICATE KEY UPDATE
-                   belanja_amount = VALUES(belanja_amount),
-                   jahit_amount = VALUES(jahit_amount),
-                   bordir_amount = VALUES(bordir_amount),
-                   jersey_amount = VALUES(jersey_amount),
-                   notes = VALUES(notes)"
-            );
+            if (db_is_pgsql()) {
+                $stmtHpp = $pdo->prepare(
+                    "INSERT INTO order_hpp_costs (invoice_id, belanja_amount, jahit_amount, bordir_amount, jersey_amount, notes)
+                     VALUES (:invoice_id, :belanja, :jahit, :bordir, :jersey, :notes)
+                     ON CONFLICT (invoice_id) DO UPDATE SET
+                       belanja_amount = EXCLUDED.belanja_amount,
+                       jahit_amount = EXCLUDED.jahit_amount,
+                       bordir_amount = EXCLUDED.bordir_amount,
+                       jersey_amount = EXCLUDED.jersey_amount,
+                       notes = EXCLUDED.notes"
+                );
+            } else {
+                $stmtHpp = $pdo->prepare(
+                    "INSERT INTO order_hpp_costs (invoice_id, belanja_amount, jahit_amount, bordir_amount, jersey_amount, notes)
+                     VALUES (:invoice_id, :belanja, :jahit, :bordir, :jersey, :notes)
+                     ON DUPLICATE KEY UPDATE
+                       belanja_amount = VALUES(belanja_amount),
+                       jahit_amount = VALUES(jahit_amount),
+                       bordir_amount = VALUES(bordir_amount),
+                       jersey_amount = VALUES(jersey_amount),
+                       notes = VALUES(notes)"
+                );
+            }
             $stmtHpp->execute([
                 ':invoice_id' => $invId,
                 ':belanja'    => $belanja,
@@ -101,28 +114,22 @@ if (in_array($statusFilter, ['DP', 'Cicilan', 'Lunas'], true)) {
     $params[':status'] = $statusFilter;
 }
 
+$orderTypesExpr = db_is_pgsql()
+    ? "STRING_AGG(DISTINCT CONCAT(it.product_name, CASE WHEN it.category LIKE '%Jersey%' THEN ' [Jersey Full-Print Sublimation]' WHEN it.material_note IS NOT NULL AND it.material_note <> '' THEN CONCAT(' [', it.material_note, ']') ELSE '' END), '; ')"
+    : "GROUP_CONCAT(DISTINCT CONCAT(it.product_name, CASE WHEN it.category LIKE '%Jersey%' THEN ' [Jersey Full-Print Sublimation]' WHEN it.material_note IS NOT NULL AND it.material_note <> '' THEN CONCAT(' [', it.material_note, ']') ELSE '' END) ORDER BY it.id ASC SEPARATOR '; ')";
+
 $sql = "SELECT
             i.*,
             COALESCE(SUM(it.total_qty), 0) AS total_pcs,
-            GROUP_CONCAT(
-                DISTINCT CONCAT(
-                    it.product_name,
-                    CASE
-                        WHEN it.category LIKE '%Jersey%' THEN ' [Jersey Full-Print Sublimation]'
-                        WHEN it.material_note IS NOT NULL AND it.material_note <> '' THEN CONCAT(' [', it.material_note, ']')
-                        ELSE ''
-                    END
-                )
-                ORDER BY it.id ASC SEPARATOR '; '
-            ) AS order_types,
+            {$orderTypesExpr} AS order_types,
             (SELECT COALESCE(SUM(p.amount), 0) FROM invoice_payments p WHERE p.invoice_id = i.id AND p.payment_type = 'DP') AS dp_amount,
             (SELECT MIN(p.payment_date) FROM invoice_payments p WHERE p.invoice_id = i.id AND p.payment_type = 'DP') AS calc_dp_date,
             (SELECT MAX(p.payment_date) FROM invoice_payments p WHERE p.invoice_id = i.id AND p.payment_type = 'Pelunasan') AS calc_settlement_date,
-            COALESCE(h.belanja_amount, 0) AS hpp_belanja,
-            COALESCE(h.jahit_amount, 0) AS hpp_jahit,
-            COALESCE(h.bordir_amount, 0) AS hpp_bordir,
-            COALESCE(h.jersey_amount, 0) AS hpp_jersey,
-            h.notes AS hpp_notes,
+            COALESCE(MAX(h.belanja_amount), 0) AS hpp_belanja,
+            COALESCE(MAX(h.jahit_amount), 0) AS hpp_jahit,
+            COALESCE(MAX(h.bordir_amount), 0) AS hpp_bordir,
+            COALESCE(MAX(h.jersey_amount), 0) AS hpp_jersey,
+            MAX(h.notes) AS hpp_notes,
             (SELECT COALESCE(SUM(j.credit), 0) FROM journal_entries j WHERE j.invoice_id = i.id AND j.category IN ('Belanja Kain', 'Belanja Bahan')) AS jr_belanja,
             (SELECT COALESCE(SUM(j.credit), 0) FROM journal_entries j WHERE j.invoice_id = i.id AND j.category = 'Produksi Jahit') AS jr_jahit,
             (SELECT COALESCE(SUM(j.credit), 0) FROM journal_entries j WHERE j.invoice_id = i.id AND j.category = 'Produksi Bordir') AS jr_bordir,

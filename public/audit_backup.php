@@ -24,36 +24,55 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'backu
         header('Content-Disposition: attachment; filename="' . $filename . '"');
 
         $out = fopen('php://output', 'w');
-        fwrite($out, "-- Backup Database: kahfi_keuangan\n");
-        fwrite($out, "-- Tanggal Export: " . date('Y-m-d H:i:s') . "\n");
-        fwrite($out, "SET FOREIGN_KEY_CHECKS=0;\n\n");
+        fwrite($out, "-- Backup Database: " . DB_NAME . " (" . DB_DRIVER . ")\n");
+        fwrite($out, "-- Tanggal Export: " . date('Y-m-d H:i:s') . "\n\n");
 
-        $tables = $pdo->query("SHOW TABLES")->fetchAll(PDO::FETCH_COLUMN);
-        foreach ($tables as $table) {
-            $safeTable = str_replace('`', '``', (string)$table);
-            $createRow = $pdo->query("SHOW CREATE TABLE `{$safeTable}`")->fetch(PDO::FETCH_NUM);
-            if ($createRow && isset($createRow[1])) {
-                fwrite($out, "DROP TABLE IF EXISTS `{$safeTable}`;\n");
-                fwrite($out, $createRow[1] . ";\n\n");
-            }
-
-            $rows = $pdo->query("SELECT * FROM `{$safeTable}`")->fetchAll(PDO::FETCH_ASSOC);
-            if ($rows) {
-                $cols = array_map(static fn(string $c): string => '`' . str_replace('`', '``', $c) . '`', array_keys($rows[0]));
-                $colList = implode(', ', $cols);
-
-                foreach ($rows as $r) {
-                    $vals = [];
-                    foreach ($r as $v) {
-                        $vals[] = $v === null ? 'NULL' : $pdo->quote((string)$v);
+        if (db_is_pgsql()) {
+            $tables = $pdo->query("SELECT tablename FROM pg_tables WHERE schemaname = 'public' ORDER BY tablename ASC")->fetchAll(PDO::FETCH_COLUMN);
+            foreach ($tables as $table) {
+                $safeTable = str_replace('"', '""', (string)$table);
+                $rows = $pdo->query("SELECT * FROM \"{$safeTable}\"")->fetchAll(PDO::FETCH_ASSOC);
+                if ($rows) {
+                    $cols = array_map(static fn(string $c): string => '"' . str_replace('"', '""', $c) . '"', array_keys($rows[0]));
+                    $colList = implode(', ', $cols);
+                    foreach ($rows as $r) {
+                        $vals = [];
+                        foreach ($r as $v) {
+                            $vals[] = $v === null ? 'NULL' : $pdo->quote((string)$v);
+                        }
+                        fwrite($out, "INSERT INTO \"{$safeTable}\" ({$colList}) VALUES (" . implode(', ', $vals) . ");\n");
                     }
-                    fwrite($out, "INSERT INTO `{$safeTable}` ({$colList}) VALUES (" . implode(', ', $vals) . ");\n");
+                    fwrite($out, "\n");
                 }
-                fwrite($out, "\n");
             }
-        }
+        } else {
+            fwrite($out, "SET FOREIGN_KEY_CHECKS=0;\n\n");
+            $tables = $pdo->query("SHOW TABLES")->fetchAll(PDO::FETCH_COLUMN);
+            foreach ($tables as $table) {
+                $safeTable = str_replace('`', '``', (string)$table);
+                $createRow = $pdo->query("SHOW CREATE TABLE `{$safeTable}`")->fetch(PDO::FETCH_NUM);
+                if ($createRow && isset($createRow[1])) {
+                    fwrite($out, "DROP TABLE IF EXISTS `{$safeTable}`;\n");
+                    fwrite($out, $createRow[1] . ";\n\n");
+                }
 
-        fwrite($out, "SET FOREIGN_KEY_CHECKS=1;\n");
+                $rows = $pdo->query("SELECT * FROM `{$safeTable}`")->fetchAll(PDO::FETCH_ASSOC);
+                if ($rows) {
+                    $cols = array_map(static fn(string $c): string => '`' . str_replace('`', '``', $c) . '`', array_keys($rows[0]));
+                    $colList = implode(', ', $cols);
+
+                    foreach ($rows as $r) {
+                        $vals = [];
+                        foreach ($r as $v) {
+                            $vals[] = $v === null ? 'NULL' : $pdo->quote((string)$v);
+                        }
+                        fwrite($out, "INSERT INTO `{$safeTable}` ({$colList}) VALUES (" . implode(', ', $vals) . ");\n");
+                    }
+                    fwrite($out, "\n");
+                }
+            }
+            fwrite($out, "SET FOREIGN_KEY_CHECKS=1;\n");
+        }
         fclose($out);
         exit;
     }
