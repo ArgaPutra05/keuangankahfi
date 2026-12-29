@@ -69,6 +69,7 @@ require __DIR__ . '/../includes/header.php';
                 <th class="num">Grand Total</th>
                 <th class="num">Sudah Dibayar</th>
                 <th class="num">Sisa Kekurangan</th>
+                <th>Sambungan (DP / Lunas)</th>
                 <th class="text-center">Status</th>
                 <th class="text-center">Aksi</th>
             </tr>
@@ -76,7 +77,7 @@ require __DIR__ . '/../includes/header.php';
             <tbody>
             <?php if (!$invoices): ?>
                 <tr>
-                    <td colspan="9" class="text-center">Belum ada data nota yang sesuai filter.</td>
+                    <td colspan="10" class="text-center">Belum ada data nota yang sesuai filter.</td>
                 </tr>
             <?php else: ?>
                 <?php foreach ($invoices as $inv): ?>
@@ -93,6 +94,12 @@ require __DIR__ . '/../includes/header.php';
                         <td class="num"><?= e(format_rupiah($inv['grand_total'])) ?></td>
                         <td class="num"><?= e(format_rupiah($inv['paid_amount'])) ?></td>
                         <td class="num"><strong><?= e(format_rupiah($inv['remaining_amount'])) ?></strong></td>
+                        <td>
+                            <small>
+                                DP: <?= !empty($inv['dp_date']) ? e(date('d/m/Y', strtotime($inv['dp_date']))) : '-' ?><br>
+                                Lunas: <?= !empty($inv['settlement_date']) ? e(date('d/m/Y', strtotime($inv['settlement_date']))) : ($inv['status'] === 'Lunas' ? 'Lunas' : 'Belum') ?>
+                            </small>
+                        </td>
                         <td class="text-center">
                             <span class="badge <?= e(status_badge_class($inv['status'])) ?>"><?= e($inv['status']) ?></span>
                         </td>

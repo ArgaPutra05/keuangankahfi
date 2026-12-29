@@ -69,7 +69,7 @@ $accountReport = $stmtAcc->fetchAll();
 // ---------------------------------------------------------------------------
 // 3. Laporan Laba Rugi Per Bulan
 // ---------------------------------------------------------------------------
-$revenueAccounts = ['Penjualan', 'Pendapatan Lain - Lain', 'CASHBACK', 'POIN'];
+$revenueAccounts = ['Penjualan', 'Pendapatan Lain - Lain'];
 $hppAccountNames = [
     'Biaya Produksi Jahit',
     'Biaya Produksi Bordir',
@@ -79,6 +79,7 @@ $opexAccountNames = [
     'Biaya Gaji', 'Biaya Wifi', 'Biaya Listrik', 'Biaya Admin', 'Biaya Iklan',
     'Biaya Operasional', 'Biaya Marketing', 'Biaya Belanja', 'Biaya Media',
     'Rapat Koordinasi', 'Infaq / Sponsorship / Donatur', 'Biaya Lain - Lain',
+    'CASHBACK', 'POIN',
 ];
 
 $revenueItems = [];
@@ -112,7 +113,7 @@ foreach ($accountReport as $ar) {
         $hppItems[] = ['name' => $name, 'amount' => $val];
         $totalHppJournal += $val;
     } elseif (in_array($name, $opexAccountNames, true)) {
-        $val = $credit;
+        $val = in_array($name, ['CASHBACK', 'POIN'], true) ? ($credit > 0 ? $credit : $debit) : $credit;
         // Hindari double count jika Belanja Kain/Bahan masuk ke Biaya Belanja
         if ($name === 'Biaya Belanja' && $belanjaKainBahan > 0) {
             $val = max(0.0, $credit - $belanjaKainBahan);

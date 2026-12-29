@@ -129,6 +129,18 @@ function ensure_addon_schema(PDO $pdo): void
         }
     }
 
+    $stmtItemCol = $pdo->prepare(
+        "SELECT COUNT(*) FROM INFORMATION_SCHEMA.COLUMNS
+         WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'invoice_items' AND COLUMN_NAME = 'size_prices_json'"
+    );
+    $stmtItemCol->execute();
+    if ((int)$stmtItemCol->fetchColumn() === 0) {
+        $pdo->exec("ALTER TABLE `invoice_items` ADD COLUMN `size_prices_json` TEXT DEFAULT NULL AFTER `unit_price`");
+    }
+
+    // Pastikan CASHBACK & POIN masuk kategori beban (expense)
+    $pdo->exec("UPDATE `accounts` SET `type` = 'expense', `normal_balance` = 'debit' WHERE `name` IN ('CASHBACK', 'POIN') AND `type` <> 'expense'");
+
     $pdo->exec(
         "CREATE TABLE IF NOT EXISTS `order_hpp_costs` (
             `id` INT UNSIGNED NOT NULL AUTO_INCREMENT,

@@ -90,9 +90,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
             flash_set('success', $isCorrection ? 'Jurnal koreksi berhasil dicatat.' : 'Transaksi berhasil dicatat ke jurnal.');
             header('Location: journal.php?' . http_build_query([
-                'mode'  => $_GET['mode'] ?? 'monthly',
-                'date'  => $_GET['date'] ?? date('Y-m-d'),
-                'month' => $_GET['month'] ?? date('Y-m'),
+                'mode'       => $_GET['mode'] ?? 'monthly',
+                'date'       => $_GET['date'] ?? date('Y-m-d'),
+                'month'      => $_GET['month'] ?? date('Y-m'),
+                'start_date' => $_GET['start_date'] ?? date('Y-m-01'),
+                'end_date'   => $_GET['end_date'] ?? date('Y-m-d'),
             ]));
             exit;
         }
@@ -121,7 +123,12 @@ $entries = $stmtEntries->fetchAll();
 
 // Export CSV jika diminta
 if (($_GET['export'] ?? '') === 'csv') {
-    $filename = 'jurnal-kahfi-' . ($filter['mode'] === 'daily' ? $filter['date'] : $filter['month']) . '.csv';
+    $suffix = match ($filter['mode']) {
+        'daily' => $filter['date'],
+        'range' => $filter['start_date'] . '-sd-' . $filter['end_date'],
+        default => $filter['month'],
+    };
+    $filename = 'jurnal-kahfi-' . $suffix . '.csv';
     header('Content-Type: text/csv; charset=utf-8');
     header('Content-Disposition: attachment; filename="' . $filename . '"');
 
@@ -151,7 +158,7 @@ if (($_GET['export'] ?? '') === 'csv') {
 }
 
 // Saldo Awal Kas Aktual (hanya is_non_cash = 0 sebelum periode aktif)
-$openingStartDate = $filter['mode'] === 'daily' ? $filter['date'] : ($filter['month'] . '-01');
+$openingStartDate = $filter['start_date'];
 $stmtOpenCash = $pdo->prepare(
     "SELECT COALESCE(SUM(debit - credit), 0) FROM journal_entries
      WHERE entry_date < :start_date AND is_non_cash = 0"
@@ -212,6 +219,7 @@ require __DIR__ . '/../includes/header.php';
         <label class="form-label" for="modeSelect">Mode Laporan</label>
         <select name="mode" id="modeSelect" class="form-control" onchange="this.form.submit()">
             <option value="daily" <?= $filter['mode'] === 'daily' ? 'selected' : '' ?>>Laporan Harian</option>
+            <option value="range" <?= $filter['mode'] === 'range' ? 'selected' : '' ?>>Rentang Tanggal</option>
             <option value="monthly" <?= $filter['mode'] === 'monthly' ? 'selected' : '' ?>>Rekap Bulanan</option>
         </select>
     </div>
@@ -220,6 +228,15 @@ require __DIR__ . '/../includes/header.php';
         <div class="form-group">
             <label class="form-label" for="dateInput">Tanggal</label>
             <input type="date" name="date" id="dateInput" class="form-control" value="<?= e($filter['date']) ?>">
+        </div>
+    <?php elseif ($filter['mode'] === 'range'): ?>
+        <div class="form-group">
+            <label class="form-label" for="startDateInput">Dari Tanggal</label>
+            <input type="date" name="start_date" id="startDateInput" class="form-control" value="<?= e($filter['start_date']) ?>">
+        </div>
+        <div class="form-group">
+            <label class="form-label" for="endDateInput">Sampai Tanggal</label>
+            <input type="date" name="end_date" id="endDateInput" class="form-control" value="<?= e($filter['end_date']) ?>">
         </div>
     <?php else: ?>
         <div class="form-group">
@@ -241,7 +258,7 @@ require __DIR__ . '/../includes/header.php';
     </div>
 
     <button type="submit" class="btn btn-primary">Terapkan</button>
-    <a href="journal.php?<?= e(http_build_query(['mode' => $filter['mode'], 'date' => $filter['date'], 'month' => $filter['month'], 'account_id' => $accountFilter, 'export' => 'csv'])) ?>"
+    <a href="journal.php?<?= e(http_build_query(['mode' => $filter['mode'], 'date' => $filter['date'], 'month' => $filter['month'], 'start_date' => $filter['start_date'], 'end_date' => $filter['end_date'], 'account_id' => $accountFilter, 'export' => 'csv'])) ?>"
        class="btn btn-dark">Export CSV</a>
 </form>
 

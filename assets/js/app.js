@@ -35,13 +35,23 @@ document.addEventListener('DOMContentLoaded', () => {
     let subtotal = 0;
 
     itemsBody.querySelectorAll('tr.item-row').forEach((row) => {
+      const priceRow = row.nextElementSibling?.classList.contains('size-price-row') ? row.nextElementSibling : null;
+      const basePrice = Math.max(0, parseFloat(row.querySelector('.unit-price-input')?.value || '0'));
       let rowQty = 0;
+      let lineTotal = 0;
+
       row.querySelectorAll('.size-input').forEach((inp) => {
         const q = Math.max(0, parseInt(inp.value || '0', 10));
+        const sz = inp.dataset.size || '';
+        let effPrice = basePrice;
+        if (priceRow && sz) {
+          const overrideInp = priceRow.querySelector('.size-price-input[data-size="' + sz + '"]');
+          const ov = Math.max(0, parseFloat(overrideInp?.value || '0'));
+          if (ov > 0) effPrice = ov;
+        }
         rowQty += q;
+        lineTotal += q * effPrice;
       });
-      const price = Math.max(0, parseFloat(row.querySelector('.unit-price-input')?.value || '0'));
-      const lineTotal = rowQty * price;
 
       const qtyCell = row.querySelector('.row-total-qty');
       const totalCell = row.querySelector('.row-line-total');
@@ -74,7 +84,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
   if (itemsBody) {
     itemsBody.addEventListener('input', (e) => {
-      if (e.target.matches('.size-input, .unit-price-input')) {
+      if (e.target.matches('.size-input, .unit-price-input, .size-price-input')) {
         recalcInvoiceTotals();
       }
     });
@@ -83,8 +93,17 @@ document.addEventListener('DOMContentLoaded', () => {
       if (e.target.classList.contains('remove-item-btn')) {
         const rows = itemsBody.querySelectorAll('tr.item-row');
         if (rows.length > 1) {
-          e.target.closest('tr.item-row')?.remove();
+          const row = e.target.closest('tr.item-row');
+          const priceRow = row?.nextElementSibling?.classList.contains('size-price-row') ? row.nextElementSibling : null;
+          priceRow?.remove();
+          row?.remove();
           recalcInvoiceTotals();
+        }
+      } else if (e.target.classList.contains('toggle-size-price-btn')) {
+        const row = e.target.closest('tr.item-row');
+        const priceRow = row?.nextElementSibling?.classList.contains('size-price-row') ? row.nextElementSibling : null;
+        if (priceRow) {
+          priceRow.style.display = priceRow.style.display === 'none' ? 'table-row' : 'none';
         }
       }
     });
@@ -92,17 +111,26 @@ document.addEventListener('DOMContentLoaded', () => {
     addItemBtn?.addEventListener('click', () => {
       const firstRow = itemsBody.querySelector('tr.item-row');
       if (!firstRow) return;
+      const firstPriceRow = firstRow.nextElementSibling?.classList.contains('size-price-row') ? firstRow.nextElementSibling : null;
+
       const clone = firstRow.cloneNode(true);
       clone.querySelectorAll('input').forEach((inp) => {
-        if (inp.classList.contains('size-input')) {
-          inp.value = '0';
-        } else if (inp.classList.contains('unit-price-input')) {
+        if (inp.classList.contains('size-input') || inp.classList.contains('unit-price-input')) {
           inp.value = '0';
         } else {
           inp.value = '';
         }
       });
       itemsBody.appendChild(clone);
+
+      if (firstPriceRow) {
+        const clonePrice = firstPriceRow.cloneNode(true);
+        clonePrice.style.display = 'none';
+        clonePrice.querySelectorAll('input').forEach((inp) => {
+          inp.value = '0';
+        });
+        itemsBody.appendChild(clonePrice);
+      }
       recalcInvoiceTotals();
     });
 
@@ -111,65 +139,102 @@ document.addEventListener('DOMContentLoaded', () => {
     recalcInvoiceTotals();
   }
 
-  // 3. Kalkulator Kebutuhan Kain
+  // 3. Kalkulator Kebutuhan Kain (Rumus Paten Spreadsheet Kahfi Konveksi)
   const calcForm = document.getElementById('fabricCalcForm');
   if (calcForm) {
-    const productRates = {
-      'PDH': 1.65,
-      'PDL': 1.85,
-      'Almamater': 2.00,
-      'Jersey Full-Print Sublimation': 1.35,
-      'Kaos (Non-Katun)': 1.25,
-      'Vest': 1.15,
-      'Lab Coat': 2.10,
+    const spreadsheetRumus = {
+      'PDH Lengan Panjang':          { kain: 1.45, unit: 'meter', kBiasa: 12, kBesar: 0, kKecil: 0, zipType: '',     zipQty: 0, liningType: '',       liningQty: 0,    otherName: '',             otherQty: 0 },
+      'PDH Lengan Pendek':           { kain: 1.20, unit: 'meter', kBiasa: 8,  kBesar: 0, kKecil: 0, zipType: '',     zipQty: 0, liningType: '',       liningQty: 0,    otherName: '',             otherQty: 0 },
+      'PDH 2 Warna Lengan Panjang':  { kain: 1.45, unit: 'meter', kBiasa: 12, kBesar: 0, kKecil: 0, zipType: '',     zipQty: 0, liningType: '',       liningQty: 0,    otherName: '',             otherQty: 0 },
+      'PDH 2 Warna Lengan Pendek':   { kain: 1.20, unit: 'meter', kBiasa: 8,  kBesar: 0, kKecil: 0, zipType: '',     zipQty: 0, liningType: '',       liningQty: 0,    otherName: '',             otherQty: 0 },
+      'PDH 2IN1':                    { kain: 1.70, unit: 'meter', kBiasa: 12, kBesar: 0, kKecil: 0, zipType: '14in', zipQty: 2, liningType: '',       liningQty: 0,    otherName: '',             otherQty: 0 },
+      'Jasket':                      { kain: 1.30, unit: 'meter', kBiasa: 0,  kBesar: 2, kKecil: 2, zipType: '26in', zipQty: 1, liningType: 'Peles',  liningQty: 1.25, otherName: '',             otherQty: 0 },
+      'Jaket Biasa':                 { kain: 1.60, unit: 'meter', kBiasa: 0,  kBesar: 0, kKecil: 0, zipType: '26in', zipQty: 1, liningType: '',       liningQty: 0,    otherName: '',             otherQty: 0 },
+      'Jaket Parka Kerodong':        { kain: 1.80, unit: 'meter', kBiasa: 0,  kBesar: 0, kKecil: 0, zipType: '26in', zipQty: 1, liningType: 'Furing', liningQty: 1.60, otherName: '',             otherQty: 0 },
+      'Jaket Parka':                 { kain: 1.60, unit: 'meter', kBiasa: 0,  kBesar: 0, kKecil: 0, zipType: '26in', zipQty: 1, liningType: 'Furing', liningQty: 1.60, otherName: '',             otherQty: 0 },
+      'Jaket Bolak Balik':           { kain: 3.20, unit: 'meter', kBiasa: 0,  kBesar: 0, kKecil: 0, zipType: '26in', zipQty: 1, liningType: '',       liningQty: 0,    otherName: '',             otherQty: 0 },
+      'Kaos Lengan Panjang':         { kain: 0.33, unit: 'kg',    kBiasa: 0,  kBesar: 0, kKecil: 0, zipType: '',     zipQty: 0, liningType: '',       liningQty: 0,    otherName: '',             otherQty: 0 },
+      'Kaos Lengan Pendek':          { kain: 0.25, unit: 'kg',    kBiasa: 0,  kBesar: 0, kKecil: 0, zipType: '',     zipQty: 0, liningType: '',       liningQty: 0,    otherName: '',             otherQty: 0 },
+      'Kaos Tunik':                  { kain: 0.40, unit: 'kg',    kBiasa: 0,  kBesar: 0, kKecil: 0, zipType: '',     zipQty: 0, liningType: '',       liningQty: 0,    otherName: '',             otherQty: 0 },
+      'Kaos Polo Lengan Panjang':    { kain: 0.50, unit: 'kg',    kBiasa: 0,  kBesar: 0, kKecil: 0, zipType: '',     zipQty: 0, liningType: '',       liningQty: 0,    otherName: '',             otherQty: 0 },
+      'Kaos Polo Lengan Pendek':     { kain: 0.33, unit: 'kg',    kBiasa: 0,  kBesar: 0, kKecil: 0, zipType: '',     zipQty: 0, liningType: '',       liningQty: 0,    otherName: '',             otherQty: 0 },
+      'Rompi Kerodong':              { kain: 1.20, unit: 'meter', kBiasa: 0,  kBesar: 0, kKecil: 0, zipType: '24in', zipQty: 1, liningType: 'Peles',  liningQty: 1.00, otherName: '',             otherQty: 0 },
+      'Rompi':                       { kain: 1.00, unit: 'meter', kBiasa: 0,  kBesar: 0, kKecil: 0, zipType: '24in', zipQty: 1, liningType: 'Peles',  liningQty: 1.00, otherName: '',             otherQty: 0 },
+      'Almamater':                   { kain: 1.60, unit: 'meter', kBiasa: 0,  kBesar: 3, kKecil: 2, zipType: '',     zipQty: 0, liningType: 'Furing', liningQty: 0.50, otherName: 'Gabus Pundak', otherQty: 2 },
+      'Jersey Full-Print Sublimation': { kain: 1.35, unit: 'meter', kBiasa: 0, kBesar: 0, kKecil: 0, zipType: '',   zipQty: 0, liningType: '',       liningQty: 0,    otherName: '',             otherQty: 0 },
+      'Lab Coat':                    { kain: 2.10, unit: 'meter', kBiasa: 5,  kBesar: 0, kKecil: 0, zipType: '',     zipQty: 0, liningType: '',       liningQty: 0,    otherName: '',             otherQty: 0 },
     };
 
-    const sizeMultipliers = {
-      s: 0.92,
-      m: 0.96,
-      l: 1.00,
-      xl: 1.06,
-      xxl: 1.14,
-      xxxl: 1.22,
-      xxxxl: 1.30,
-    };
+    const fabricSelect = document.getElementById('fcFabricType');
+    const priceInput = document.getElementById('fcPricePerMeter');
+    fabricSelect?.addEventListener('change', () => {
+      const opt = fabricSelect.options[fabricSelect.selectedIndex];
+      const p = opt?.getAttribute('data-price');
+      if (p && priceInput) {
+        priceInput.value = p;
+      }
+    });
+
+    const sizesList = ['s', 'm', 'l', 'xl', 'xxl', 'xxxl', 'xxxxl'];
 
     const computeFabric = () => {
-      const product = document.getElementById('fcProduct')?.value || 'PDH';
-      const baseRate = productRates[product] || 1.5;
+      const product = document.getElementById('fcProduct')?.value || 'PDH Lengan Pendek';
+      const fabricName = fabricSelect?.value || 'American';
+      const rule = spreadsheetRumus[product] || spreadsheetRumus['PDH Lengan Pendek'];
       const widthCm = Math.max(90, parseFloat(document.getElementById('fcWidth')?.value || '150'));
-      const tolerancePct = Math.max(0, parseFloat(document.getElementById('fcTolerance')?.value || '5'));
-      const pricePerMeter = Math.max(0, parseFloat(document.getElementById('fcPricePerMeter')?.value || '0'));
-
-      // Penyesuaian lebar kain relatif terhadap standar 150 cm
-      const widthFactor = 150 / widthCm;
+      const tolerancePct = Math.max(0, parseFloat(document.getElementById('fcTolerance')?.value || '0'));
+      const pricePerUnit = Math.max(0, parseFloat(priceInput?.value || '0'));
 
       let totalQty = 0;
-      let rawMeters = 0;
-
-      Object.keys(sizeMultipliers).forEach((sz) => {
-        const qty = Math.max(0, parseInt(document.getElementById('fc_qty_' + sz)?.value || '0', 10));
-        totalQty += qty;
-        rawMeters += qty * baseRate * sizeMultipliers[sz] * widthFactor;
+      sizesList.forEach((sz) => {
+        totalQty += Math.max(0, parseInt(document.getElementById('fc_qty_' + sz)?.value || '0', 10));
       });
 
-      const finalMeters = rawMeters * (1 + tolerancePct / 100);
-      const finalYards = finalMeters * 1.09361;
-      const estCost = Math.round(finalMeters * pricePerMeter);
+      const widthFactor = rule.unit === 'meter' ? (150 / widthCm) : 1;
+      const rawKain = totalQty * rule.kain * widthFactor;
+      const finalKain = rawKain * (1 + tolerancePct / 100);
+      const finalYards = rule.unit === 'meter' ? (finalKain * 1.09361) : 0;
+
+      const kBiasaTotal = totalQty * rule.kBiasa;
+      const kBesarTotal = totalQty * rule.kBesar;
+      const kKecilTotal = totalQty * rule.kKecil;
+      const totalButtons = kBiasaTotal + kBesarTotal + kKecilTotal;
+
+      const zipTotal = totalQty * rule.zipQty;
+      const liningTotal = totalQty * rule.liningQty;
+      const otherTotal = totalQty * rule.otherQty;
+
+      // Harga komponen dari sheet Harga Kain dll
+      const kainCost = finalKain * pricePerUnit;
+      const buttonCost = totalButtons * 63; // 1 gros 9rb isi 144 (Rp 63/pcs)
+      const liningUnitPrice = rule.liningType === 'Peles' ? 11000 : (rule.liningType === 'Furing' ? 20000 : 0);
+      const liningCost = liningTotal * liningUnitPrice;
+      const otherCost = rule.otherName === 'Gabus Pundak' ? (otherTotal * 1000) : 0;
+      const totalCost = Math.round(kainCost + buttonCost + liningCost + otherCost);
 
       document.getElementById('fcOutQty').textContent = totalQty.toLocaleString('id-ID') + ' pcs';
-      document.getElementById('fcOutMeters').textContent = finalMeters.toFixed(2) + ' meter';
-      document.getElementById('fcOutYards').textContent = finalYards.toFixed(2) + ' yard';
-      document.getElementById('fcOutCost').textContent = formatRp(estCost);
+      document.getElementById('fcOutMeters').textContent = finalKain.toFixed(2) + ' ' + rule.unit;
+      document.getElementById('fcOutYards').textContent = rule.unit === 'meter' ? (finalYards.toFixed(2) + ' yard') : '-';
+
+      const btnParts = [];
+      if (kBiasaTotal > 0) btnParts.push(`Biasa: ${kBiasaTotal}`);
+      if (kBesarTotal > 0) btnParts.push(`Besar: ${kBesarTotal}`);
+      if (kKecilTotal > 0) btnParts.push(`Kecil: ${kKecilTotal}`);
+      document.getElementById('fcOutButtons').textContent = btnParts.length ? btnParts.join(' | ') + ' pcs' : '0 pcs';
+
+      document.getElementById('fcOutZipper').textContent = zipTotal > 0 ? `${rule.zipType} (${zipTotal} pcs)` : '-';
+      document.getElementById('fcOutLining').textContent = liningTotal > 0 ? `${rule.liningType} (${liningTotal.toFixed(2)} m)` : '-';
+      document.getElementById('fcOutOther').textContent = otherTotal > 0 ? `${rule.otherName} (${otherTotal} pcs)` : '-';
+      document.getElementById('fcOutCost').textContent = formatRp(totalCost);
 
       const copyBtn = document.getElementById('copyToJournalBtn');
       if (copyBtn) {
-        const desc = `Belanja Kain ${product} (${totalQty} pcs, ${finalMeters.toFixed(2)} m / ${finalYards.toFixed(2)} yd, Lebar ${widthCm}cm)`;
+        const desc = `Belanja Kain ${fabricName} - ${product} (${totalQty} pcs, ${finalKain.toFixed(2)} ${rule.unit})`;
         const params = new URLSearchParams({
           prefill_category: 'Belanja Kain',
           prefill_account: 'Biaya Belanja',
           prefill_desc: desc,
-          prefill_credit: String(estCost > 0 ? estCost : ''),
+          prefill_credit: String(totalCost > 0 ? totalCost : ''),
         });
         copyBtn.href = 'journal.php?' + params.toString() + '#form-jurnal';
       }

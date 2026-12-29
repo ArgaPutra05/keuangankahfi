@@ -39,6 +39,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (!verify_csrf()) {
         $errors[] = 'Sesi formulir tidak valid. Silakan muat ulang halaman.';
     } else {
+        $invoiceDate = trim((string)($_POST['invoice_date'] ?? $invoice['invoice_date']));
         $dueDate = trim((string)($_POST['due_date'] ?? ''));
         $customerName = trim((string)($_POST['customer_name'] ?? ''));
         $institutionName = trim((string)($_POST['institution_name'] ?? ''));
@@ -49,6 +50,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $rejectNote = trim((string)($_POST['reject_note'] ?? ''));
         $discount = parse_money($_POST['discount'] ?? 0);
 
+        if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $invoiceDate)) {
+            $errors[] = 'Tanggal nota tidak valid.';
+        }
         if ($dueDate !== '' && !preg_match('/^\d{4}-\d{2}-\d{2}$/', $dueDate)) {
             $errors[] = 'Tanggal jatuh tempo tidak valid.';
         }
@@ -72,10 +76,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     continue;
                 }
                 $qtyMap = [];
+                $sizePrices = [];
                 $rowQty = 0;
                 foreach (array_keys($sizes) as $szKey) {
                     $q = max(0, (int)($_POST['qty_' . $szKey][$i] ?? 0));
+                    $sp = parse_money($_POST['price_' . $szKey][$i] ?? 0);
                     $qtyMap[$szKey] = $q;
+                    if ($sp > 0) {
+                        $sizePrices[$szKey] = $sp;
+                    }
                     $rowQty += $q;
                 }
                 $price = parse_money($unitPrices[$i] ?? 0);
@@ -83,17 +92,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     $errors[] = "Item \"{$pName}\" harus memiliki minimal 1 pcs ukuran S–XXXXL.";
                     continue;
                 }
-                $lineTotal = $rowQty * $price;
+                $lineTotal = calculate_item_line_total($qtyMap, $price, $sizePrices);
                 $subtotal += $lineTotal;
 
                 $newItems[] = [
-                    'product_name'  => $pName,
-                    'category'      => trim((string)($itemCategories[$i] ?? $invoiceCategory)),
-                    'material_note' => trim((string)($materialNotes[$i] ?? '')),
-                    'qty'           => $qtyMap,
-                    'total_qty'     => $rowQty,
-                    'unit_price'    => $price,
-                    'line_total'    => $lineTotal,
+                    'product_name'     => $pName,
+                    'category'         => trim((string)($itemCategories[$i] ?? $invoiceCategory)),
+                    'material_note'    => trim((string)($materialNotes[$i] ?? '')),
+                    'qty'              => $qtyMap,
+                    'size_prices_json' => $sizePrices ? json_encode($sizePrices, JSON_UNESCAPED_UNICODE) : null,
+                    'total_qty'        => $rowQty,
+                    'unit_price'       => $price,
+                    'line_total'       => $lineTotal,
                 ];
             }
         }
@@ -133,7 +143,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
                 $stmtUpd = $pdo->prepare(
                     "UPDATE invoices
-                     SET due_date = :due_date,
+                     SET invoice_date = :invoice_date,
+                         due_date = :due_date,
                          customer_name = :customer_name,
                          institution_name = :institution_name,
                          customer_phone = :customer_phone,
@@ -150,6 +161,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                      WHERE id = :id"
                 );
                 $stmtUpd->execute([
+                    ':invoice_date'     => $invoiceDate,
                     ':due_date'         => $dueDate !== '' ? $dueDate : null,
                     ':customer_name'    => $customerName,
                     ':institution_name' => $institutionName !== '' ? $institutionName : null,
@@ -172,26 +184,27 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
                 $stmtItem = $pdo->prepare(
                     "INSERT INTO invoice_items
-                     (invoice_id, product_name, category, material_note, qty_s, qty_m, qty_l, qty_xl, qty_xxl, qty_xxxl, qty_xxxxl, total_qty, unit_price, line_total)
+                     (invoice_id, product_name, category, material_note, qty_s, qty_m, qty_l, qty_xl, qty_xxl, qty_xxxl, qty_xxxxl, total_qty, unit_price, size_prices_json, line_total)
                      VALUES
-                     (:invoice_id, :product_name, :category, :material_note, :qty_s, :qty_m, :qty_l, :qty_xl, :qty_xxl, :qty_xxxl, :qty_xxxxl, :total_qty, :unit_price, :line_total)"
+                     (:invoice_id, :product_name, :category, :material_note, :qty_s, :qty_m, :qty_l, :qty_xl, :qty_xxl, :qty_xxxl, :qty_xxxxl, :total_qty, :unit_price, :size_prices_json, :line_total)"
                 );
                 foreach ($newItems as $it) {
                     $stmtItem->execute([
-                        ':invoice_id'    => $invoiceId,
-                        ':product_name'  => $it['product_name'],
-                        ':category'      => $it['category'],
-                        ':material_note' => $it['material_note'] !== '' ? $it['material_note'] : null,
-                        ':qty_s'         => $it['qty']['s'],
-                        ':qty_m'         => $it['qty']['m'],
-                        ':qty_l'         => $it['qty']['l'],
-                        ':qty_xl'        => $it['qty']['xl'],
-                        ':qty_xxl'       => $it['qty']['xxl'],
-                        ':qty_xxxl'      => $it['qty']['xxxl'],
-                        ':qty_xxxxl'     => $it['qty']['xxxxl'],
-                        ':total_qty'     => $it['total_qty'],
-                        ':unit_price'    => $it['unit_price'],
-                        ':line_total'    => $it['line_total'],
+                        ':invoice_id'       => $invoiceId,
+                        ':product_name'     => $it['product_name'],
+                        ':category'         => $it['category'],
+                        ':material_note'    => $it['material_note'] !== '' ? $it['material_note'] : null,
+                        ':qty_s'            => $it['qty']['s'],
+                        ':qty_m'            => $it['qty']['m'],
+                        ':qty_l'            => $it['qty']['l'],
+                        ':qty_xl'           => $it['qty']['xl'],
+                        ':qty_xxl'          => $it['qty']['xxl'],
+                        ':qty_xxxl'         => $it['qty']['xxxl'],
+                        ':qty_xxxxl'        => $it['qty']['xxxxl'],
+                        ':total_qty'        => $it['total_qty'],
+                        ':unit_price'       => $it['unit_price'],
+                        ':size_prices_json' => $it['size_prices_json'],
+                        ':line_total'       => $it['line_total'],
                     ]);
                 }
 
@@ -268,8 +281,8 @@ require __DIR__ . '/../includes/header.php';
 
             <div class="form-grid">
                 <div class="form-group col-3">
-                    <label class="form-label">Tanggal Nota</label>
-                    <input type="text" class="form-control" value="<?= e($invoice['invoice_date']) ?>" disabled>
+                    <label class="form-label" for="invoiceDateEdit">Tanggal Nota *</label>
+                    <input type="date" name="invoice_date" id="invoiceDateEdit" class="form-control" required value="<?= e($invoice['invoice_date']) ?>">
                 </div>
                 <div class="form-group col-3">
                     <label class="form-label" for="dueDate">Jatuh Tempo</label>
@@ -345,6 +358,13 @@ require __DIR__ . '/../includes/header.php';
                     ]];
                     ?>
                     <?php foreach ($rowsToRender as $it): ?>
+                        <?php
+                        $decodedPrices = !empty($it['size_prices_json']) ? json_decode((string)$it['size_prices_json'], true) : [];
+                        if (!is_array($decodedPrices)) {
+                            $decodedPrices = [];
+                        }
+                        $hasSizePrices = count(array_filter($decodedPrices, static fn($v) => (float)$v > 0)) > 0;
+                        ?>
                         <tr class="item-row">
                             <td>
                                 <input type="text" name="product_name[]" class="form-control" required value="<?= e($it['product_name']) ?>">
@@ -360,18 +380,35 @@ require __DIR__ . '/../includes/header.php';
                             </td>
                             <?php foreach (array_keys($sizes) as $szKey): ?>
                                 <td>
-                                    <input type="number" min="0" name="qty_<?= e($szKey) ?>[]" class="form-control size-input"
+                                    <input type="number" min="0" name="qty_<?= e($szKey) ?>[]" data-size="<?= e($szKey) ?>" class="form-control size-input"
                                            value="<?= (int)($it['qty_' . $szKey] ?? 0) ?>">
                                 </td>
                             <?php endforeach; ?>
                             <td class="num"><strong class="row-total-qty"><?= (int)$it['total_qty'] ?></strong></td>
                             <td>
                                 <input type="number" min="0" step="100" name="unit_price[]" class="form-control unit-price-input text-right"
-                                       value="<?= (int)$it['unit_price'] ?>">
+                                       value="<?= (int)$it['unit_price'] ?>" style="margin-bottom:4px;">
+                                <button type="button" class="btn btn-outline btn-sm toggle-size-price-btn" style="width:100%;font-size:11px;">Harga Beda</button>
                             </td>
                             <td class="num"><strong class="row-line-total"><?= e(format_rupiah($it['line_total'])) ?></strong></td>
                             <td class="text-center">
                                 <button type="button" class="btn btn-outline btn-sm remove-item-btn">&times;</button>
+                            </td>
+                        </tr>
+                        <tr class="size-price-row row-highlight" style="display:<?= $hasSizePrices ? 'table-row' : 'none' ?>;">
+                            <td colspan="2" style="font-size:11.5px;">
+                                <strong>Tabel Harga Berbeda per Ukuran (Rp)</strong><br>
+                                <small>Kosongkan / 0 jika ikut Harga Satuan utama</small>
+                            </td>
+                            <?php foreach (array_keys($sizes) as $szKey): ?>
+                                <td>
+                                    <input type="number" min="0" step="500" name="price_<?= e($szKey) ?>[]" data-size="<?= e($szKey) ?>"
+                                           class="form-control size-price-input text-right" style="width:74px;padding:4px;font-size:11.5px;"
+                                           value="<?= (int)($decodedPrices[$szKey] ?? 0) ?>" placeholder="0">
+                                </td>
+                            <?php endforeach; ?>
+                            <td colspan="4" style="font-size:11.5px;color:#52525B;">
+                                Otomatis mengalikan Qty &times; Harga per ukuran
                             </td>
                         </tr>
                     <?php endforeach; ?>

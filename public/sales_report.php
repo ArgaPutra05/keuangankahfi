@@ -404,6 +404,7 @@ require __DIR__ . '/../includes/header.php';
                         </td>
                         <td class="num"><strong><?= e(format_rupiah($rr['_margin'])) ?></strong></td>
                         <td class="text-center" style="white-space:nowrap;">
+                            <a href="invoice_edit.php?id=<?= (int)$rr['id'] ?>" class="btn btn-dark btn-sm">Edit Nota</a>
                             <a href="sales_report.php?<?= e(http_build_query(['start_date' => $startDate, 'end_date' => $endDate, 'institution' => $institution, 'status' => $statusFilter, 'edit_hpp' => $rr['id']])) ?>"
                                class="btn btn-primary btn-sm">HPP</a>
                             <a href="invoice_print.php?id=<?= (int)$rr['id'] ?>" target="_blank" class="btn btn-outline btn-sm">Nota</a>

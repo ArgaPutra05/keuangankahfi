@@ -118,11 +118,25 @@ $payments = $stmtPay->fetchAll();
         </thead>
         <tbody>
         <?php foreach ($items as $idx => $it): ?>
+            <?php
+            $spList = !empty($it['size_prices_json']) ? json_decode((string)$it['size_prices_json'], true) : [];
+            $spLabels = [];
+            if (is_array($spList)) {
+                foreach ($spList as $szKey => $szPrice) {
+                    if ((float)$szPrice > 0) {
+                        $spLabels[] = strtoupper($szKey) . ': ' . format_rupiah($szPrice);
+                    }
+                }
+            }
+            ?>
             <tr>
                 <td class="center"><?= $idx + 1 ?></td>
                 <td>
                     <strong><?= e($it['product_name']) ?></strong><br>
                     <small><?= e($it['category']) ?><?= !empty($it['material_note']) ? ' &bull; ' . e($it['material_note']) : '' ?></small>
+                    <?php if ($spLabels): ?>
+                        <br><small><em>Harga khusus: <?= e(implode(', ', $spLabels)) ?></em></small>
+                    <?php endif; ?>
                 </td>
                 <td class="center size-col"><?= (int)$it['qty_s'] ?: '-' ?></td>
                 <td class="center size-col"><?= (int)$it['qty_m'] ?: '-' ?></td>
@@ -156,17 +170,49 @@ $payments = $stmtPay->fetchAll();
                     </div>
                 <?php endif; ?>
 
-                <?php if ($payments): ?>
-                    <div style="margin-top:8px;border-top:1px dashed #0B0B0C;padding-top:6px;">
-                        <?php foreach ($payments as $p): ?>
+                <div style="margin-top:8px;border-top:1px dashed #0B0B0C;padding-top:6px;">
+                    <strong>Sambungan Nota (DP &rarr; Kekurangan &rarr; Lunas):</strong>
+                    <?php
+                    $dpPayments = array_filter($payments, static fn($p) => $p['payment_type'] === 'DP');
+                    $cicilanPayments = array_filter($payments, static fn($p) => $p['payment_type'] === 'Cicilan');
+                    $lunasPayments = array_filter($payments, static fn($p) => $p['payment_type'] === 'Pelunasan');
+                    ?>
+                    <div>
+                        &bull; <strong>DP Tgl:</strong>
+                        <?php if ($dpPayments): ?>
+                            <?php foreach ($dpPayments as $dp): ?>
+                                <?= e(date('d/m/Y', strtotime($dp['payment_date']))) ?> (<?= e(format_rupiah($dp['amount'])) ?> - <?= e($dp['payment_method']) ?>)
+                            <?php endforeach; ?>
+                        <?php elseif (!empty($invoice['dp_date'])): ?>
+                            <?= e(date('d/m/Y', strtotime($invoice['dp_date']))) ?>
+                        <?php else: ?>
+                            Belum ada DP
+                        <?php endif; ?>
+                    </div>
+                    <?php if ($cicilanPayments): ?>
+                        <?php foreach ($cicilanPayments as $cic): ?>
                             <div>
-                                &bull; <?= e(date('d/m/Y', strtotime($p['payment_date']))) ?>
-                                [<?= e($p['payment_type']) ?> - <?= e($p['payment_method']) ?>]:
-                                <strong><?= e(format_rupiah($p['amount'])) ?></strong>
+                                &bull; <strong>Kekurangan Dibayar Tgl:</strong>
+                                <?= e(date('d/m/Y', strtotime($cic['payment_date']))) ?>
+                                (<?= e(format_rupiah($cic['amount'])) ?> - <?= e($cic['payment_method']) ?>)
                             </div>
                         <?php endforeach; ?>
+                    <?php endif; ?>
+                    <div>
+                        &bull; <strong>Akhir Lunas:</strong>
+                        <?php if ($invoice['status'] === 'Lunas'): ?>
+                            <?php
+                            $lunasDate = $invoice['settlement_date'] ?: ($lunasPayments ? end($lunasPayments)['payment_date'] : $invoice['invoice_date']);
+                            ?>
+                            <strong>LUNAS Tgl <?= e(date('d/m/Y', strtotime($lunasDate))) ?></strong>
+                            <?php if ($lunasPayments): ?>
+                                (<?= e(format_rupiah(end($lunasPayments)['amount'])) ?>)
+                            <?php endif; ?>
+                        <?php else: ?>
+                            Belum Lunas (Sisa Kekurangan: <strong><?= e(format_rupiah($invoice['remaining_amount'])) ?></strong>)
+                        <?php endif; ?>
                     </div>
-                <?php endif; ?>
+                </div>
             </div>
         </div>
 

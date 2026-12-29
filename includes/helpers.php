@@ -92,13 +92,16 @@ function generate_invoice_no(PDO $pdo, string $invoiceDate): string
 }
 
 /**
- * Helper filter tanggal Harian (YYYY-MM-DD) atau Bulanan (YYYY-MM).
+ * Helper filter tanggal Harian (YYYY-MM-DD), Bulanan (YYYY-MM), atau Rentang Tanggal (start_date - end_date).
  */
 function get_date_filter(array $query, string $column = 'entry_date'): array
 {
-    $mode = ($query['mode'] ?? 'monthly') === 'daily' ? 'daily' : 'monthly';
+    $rawMode = (string)($query['mode'] ?? 'monthly');
+    $mode = in_array($rawMode, ['daily', 'monthly', 'range'], true) ? $rawMode : 'monthly';
     $date = trim((string)($query['date'] ?? date('Y-m-d')));
     $month = trim((string)($query['month'] ?? date('Y-m')));
+    $startDate = trim((string)($query['start_date'] ?? date('Y-m-01')));
+    $endDate = trim((string)($query['end_date'] ?? date('Y-m-d')));
 
     if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $date)) {
         $date = date('Y-m-d');
@@ -106,32 +109,76 @@ function get_date_filter(array $query, string $column = 'entry_date'): array
     if (!preg_match('/^\d{4}-\d{2}$/', $month)) {
         $month = date('Y-m');
     }
+    if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $startDate)) {
+        $startDate = date('Y-m-01');
+    }
+    if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $endDate)) {
+        $endDate = date('Y-m-d');
+    }
+    if ($startDate > $endDate) {
+        [$startDate, $endDate] = [$endDate, $startDate];
+    }
 
     if ($mode === 'daily') {
         return [
-            'mode'   => 'daily',
-            'date'   => $date,
-            'month'  => substr($date, 0, 7),
-            'sql'    => "{$column} = :filter_date",
-            'params' => [':filter_date' => $date],
-            'label'  => 'Harian: ' . date('d M Y', strtotime($date)),
+            'mode'       => 'daily',
+            'date'       => $date,
+            'month'      => substr($date, 0, 7),
+            'start_date' => $date,
+            'end_date'   => $date,
+            'sql'        => "{$column} = :filter_date",
+            'params'     => [':filter_date' => $date],
+            'label'      => 'Harian: ' . date('d M Y', strtotime($date)),
         ];
     }
 
-    $startDate = $month . '-01';
-    $endDate = date('Y-m-t', strtotime($startDate));
+    if ($mode === 'range') {
+        return [
+            'mode'       => 'range',
+            'date'       => $date,
+            'month'      => substr($startDate, 0, 7),
+            'start_date' => $startDate,
+            'end_date'   => $endDate,
+            'sql'        => "{$column} BETWEEN :start_date AND :end_date",
+            'params'     => [
+                ':start_date' => $startDate,
+                ':end_date'   => $endDate,
+            ],
+            'label'      => 'Rentang: ' . date('d M Y', strtotime($startDate)) . ' s/d ' . date('d M Y', strtotime($endDate)),
+        ];
+    }
+
+    $mStart = $month . '-01';
+    $mEnd = date('Y-m-t', strtotime($mStart));
 
     return [
-        'mode'   => 'monthly',
-        'date'   => $date,
-        'month'  => $month,
-        'sql'    => "{$column} BETWEEN :start_date AND :end_date",
-        'params' => [
-            ':start_date' => $startDate,
-            ':end_date'   => $endDate,
+        'mode'       => 'monthly',
+        'date'       => $date,
+        'month'      => $month,
+        'start_date' => $mStart,
+        'end_date'   => $mEnd,
+        'sql'        => "{$column} BETWEEN :start_date AND :end_date",
+        'params'     => [
+            ':start_date' => $mStart,
+            ':end_date'   => $mEnd,
         ],
-        'label'  => 'Bulanan: ' . date('F Y', strtotime($startDate)),
+        'label'      => 'Bulanan: ' . date('F Y', strtotime($mStart)),
     ];
+}
+
+/**
+ * Hitung subtotal baris item nota dengan dukungan harga berbeda per ukuran (S - XXXXL).
+ */
+function calculate_item_line_total(array $qtyMap, float $basePrice, array $sizePrices): float
+{
+    $total = 0.0;
+    foreach ($qtyMap as $sz => $qty) {
+        $q = max(0, (int)$qty);
+        $override = isset($sizePrices[$sz]) ? (float)$sizePrices[$sz] : 0.0;
+        $effectivePrice = $override > 0 ? $override : $basePrice;
+        $total += ($q * $effectivePrice);
+    }
+    return $total;
 }
 
 /**
