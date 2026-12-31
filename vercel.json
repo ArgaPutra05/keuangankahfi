@@ -2,13 +2,14 @@
   "version": 2,
   "functions": {
     "api/index.php": {
-      "runtime": "vercel-php@0.7.3"
+      "runtime": "vercel-php@0.7.3",
+      "includeFiles": "{assets,public,config,includes,sql}/**"
     }
   },
   "routes": [
     {
       "src": "^/assets/(.*)$",
-      "dest": "/assets/$1"
+      "dest": "/api/index.php"
     },
     {
       "src": "^/$",
