@@ -41,9 +41,12 @@ $navItems = [
     <div class="sidebar-footer">
         <div class="fiscal-pill">
             <span class="dot-yellow"></span>
-            <span>Rekening Aktif: <strong>TAHUN 2026</strong></span>
+            <span>User: <strong><?= e(current_actor_name()) ?></strong> &bull; <strong>2026</strong></span>
         </div>
-        <p class="sidebar-note">Jersey: Full-Print Sublimation<br>Kaos: Katun / Non-Katun</p>
+        <a href="logout.php" class="btn btn-outline btn-sm"
+           style="width:100%;margin-top:8px;background:#FFFFFF;color:#0B0B0C;"
+           onclick="return confirm('Keluar dari sistem?');">Keluar (Logout)</a>
+        <p class="sidebar-note" style="margin-top:8px;">Jersey: Full-Print Sublimation<br>Kaos: Katun / Non-Katun</p>
     </div>
 </aside>
 <div class="sidebar-backdrop" id="sidebarBackdrop"></div>

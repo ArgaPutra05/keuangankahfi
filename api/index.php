@@ -37,6 +37,8 @@ if (str_starts_with($reqPath, '/assets/')) {
 }
 
 $allowedPages = [
+    'login.php',
+    'logout.php',
     'index.php',
     'invoice_create.php',
     'invoice_edit.php',

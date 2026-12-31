@@ -34,6 +34,7 @@ $flash = flash_get();
             <div class="topbar-actions">
                 <a href="invoice_create.php" class="btn btn-primary btn-sm">+ Buat Nota</a>
                 <a href="journal.php#form-jurnal" class="btn btn-dark btn-sm">+ Catat Kas</a>
+                <a href="logout.php" class="btn btn-outline btn-sm" onclick="return confirm('Keluar dari sistem?');">Keluar</a>
             </div>
         </header>
 
