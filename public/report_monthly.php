@@ -479,6 +479,6 @@ require __DIR__ . '/../includes/header.php';
 
 <script id="monthlyChartData" type="application/json"><?= json_encode($chartPayload, JSON_UNESCAPED_UNICODE) ?></script>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
-<script src="../assets/js/charts.js"></script>
+<script src="../assets/js/charts.js?v=2"></script>
 
 <?php require __DIR__ . '/../includes/footer.php'; ?>

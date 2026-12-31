@@ -17,7 +17,7 @@ $navItems = [
 <aside class="sidebar" id="appSidebar">
     <div class="sidebar-brand">
         <a href="index.php" class="brand-link">
-            <img src="../assets/img/logo-kahfi.png" alt="Logo Kahfi Konveksi" class="brand-logo" onerror="this.style.display='none';this.nextElementSibling.style.display='flex';">
+            <img src="../assets/img/logo-kahfi.png?v=2" alt="Logo Kahfi Konveksi" class="brand-logo" onerror="this.style.display='none';this.nextElementSibling.style.display='flex';">
             <span class="brand-logo-fallback" style="display:none;">K</span>
             <div class="brand-text">
                 <span class="brand-name">KAHFI KONVEKSI</span>

@@ -36,9 +36,9 @@ $payments = $stmtPay->fetchAll();
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Cetak Nota <?= e($invoice['invoice_no']) ?> &mdash; <?= e(APP_NAME) ?></title>
     <?php if ($format === 'thermal'): ?>
-        <link rel="stylesheet" href="../assets/css/invoice-print-thermal.css">
+        <link rel="stylesheet" href="../assets/css/invoice-print-thermal.css?v=2">
     <?php else: ?>
-        <link rel="stylesheet" href="../assets/css/invoice-print.css">
+        <link rel="stylesheet" href="../assets/css/invoice-print.css?v=2">
     <?php endif; ?>
 </head>
 <body>
@@ -59,7 +59,7 @@ $payments = $stmtPay->fetchAll();
 <div class="invoice-sheet <?= $format === 'thermal' ? 'mode-thermal' : '' ?>">
     <header class="kop-header">
         <div class="kop-brand">
-            <img src="../assets/img/logo-kahfi.png" alt="Logo Kahfi Konveksi" class="kop-logo" onerror="this.style.display='none';">
+            <img src="../assets/img/logo-kahfi.png?v=2" alt="Logo Kahfi Konveksi" class="kop-logo" onerror="this.style.display='none';">
             <div>
                 <h1 class="kop-title"><?= e(strtoupper(APP_NAME)) ?></h1>
                 <p class="kop-sub"><?= e(APP_TAGLINE) ?></p>
@@ -250,6 +250,6 @@ $payments = $stmtPay->fetchAll();
     </div>
 </div>
 
-<script src="../assets/js/app.js"></script>
+<script src="../assets/js/app.js?v=2"></script>
 </body>
 </html>
