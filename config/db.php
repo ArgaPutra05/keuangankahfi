@@ -72,7 +72,11 @@ function get_pdo(): PDO
 
     try {
         $pdo = new PDO($dsn, DB_USER, DB_PASS, $options);
-        ensure_addon_schema($pdo);
+        // Pada deployment serverless (Vercel + PostgreSQL), lewati 9 query migrasi otomatis per request
+        // agar waktu loading cepat. Set APP_AUTO_MIGRATE=1 jika perlu menjalankan migrasi otomatis.
+        if (!db_is_pgsql() || getenv('APP_AUTO_MIGRATE') === '1') {
+            ensure_addon_schema($pdo);
+        }
     } catch (PDOException $e) {
         // Jika database MySQL lokal belum ada (1049), buat otomatis dari sql/kahfi_keuangan.sql
         if (!db_is_pgsql() && (str_contains($e->getMessage(), '[1049]') || str_contains($e->getMessage(), 'Unknown database'))) {
