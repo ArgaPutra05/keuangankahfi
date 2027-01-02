@@ -12,10 +12,10 @@ if (session_status() === PHP_SESSION_NONE) {
 /**
  * Identitas usaha default (digunakan di kop invoice & header)
  */
-define('APP_NAME', 'Kahfi Konveksi');
-define('APP_TAGLINE', 'Garment • Sablon • Jersey Full-Print Sublimation');
-define('APP_ADDRESS', 'Jl. Raya Konveksi No. 18, Indonesia');
-define('APP_PHONE', '0812-0000-0000');
+define('APP_NAME', getenv('APP_NAME') ?: 'Kahfi Konveksi');
+define('APP_TAGLINE', getenv('APP_TAGLINE') ?: 'Garment • Sablon • Jersey Full-Print Sublimation');
+define('APP_ADDRESS', getenv('APP_ADDRESS') ?: 'Jl. Raya Konveksi No. 18, Indonesia');
+define('APP_PHONE', getenv('APP_PHONE') ?: '0812-0000-0000');
 
 /**
  * Integrasi proteksi sesi opsional jika terdapat modul login PHP eksisting.
@@ -183,6 +183,7 @@ function calculate_item_line_total(array $qtyMap, float $basePrice, array $sizeP
 
 /**
  * Daftar klasifikasi penjualan & produksi resmi Kahfi Konveksi.
+ * (Produksi Kaos disatukan menjadi 1 kategori)
  */
 function get_business_categories(): array
 {
@@ -193,11 +194,27 @@ function get_business_categories(): array
         'Produksi Jahit',
         'Produksi Bordir',
         'Produksi Jersey (Full-Print Sublimation)',
-        'Produksi Kaos (Non-Katun)',
-        'Produksi Kaos (Katun)',
+        'Produksi Kaos',
         'Produksi Sablon',
+        'Produksi Lanyard',
         'Operasional & Umum',
     ];
+}
+
+/**
+ * Daftar kategori klasifikasi untuk form Jurnal Harian (Pendapatan / Pengeluaran).
+ */
+function get_journal_categories(): array
+{
+    return ['Pendapatan', 'Pengeluaran'];
+}
+
+/**
+ * Daftar kategori untuk Nota / Invoice (hanya Penjualan).
+ */
+function get_invoice_categories(): array
+{
+    return ['Penjualan'];
 }
 
 /**

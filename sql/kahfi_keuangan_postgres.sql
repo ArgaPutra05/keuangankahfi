@@ -101,6 +101,7 @@ CREATE TABLE IF NOT EXISTS journal_entries (
   debit NUMERIC(15,2) NOT NULL DEFAULT 0.00,
   credit NUMERIC(15,2) NOT NULL DEFAULT 0.00,
   payment_method VARCHAR(50) NOT NULL DEFAULT 'Tunai',
+  receipt_image TEXT DEFAULT NULL,
   is_non_cash SMALLINT NOT NULL DEFAULT 0,
   is_correction SMALLINT NOT NULL DEFAULT 0,
   created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
@@ -165,7 +166,8 @@ INSERT INTO accounts (code, name, type, normal_balance, fiscal_year, is_active) 
   ('512', 'Infaq / Sponsorship / Donatur', 'expense', 'debit', 2026, 1),
   ('601', 'Biaya Produksi Jahit', 'expense', 'debit', 2026, 1),
   ('602', 'Biaya Produksi Bordir', 'expense', 'debit', 2026, 1),
-  ('603', 'Biaya Produksi Sablon / Jersey / Kaos / Cetak Batik', 'expense', 'debit', 2026, 1)
+  ('603', 'Biaya Produksi Sablon / Jersey / Kaos / Cetak Batik', 'expense', 'debit', 2026, 1),
+  ('604', 'Biaya Produksi Lanyard', 'expense', 'debit', 2026, 1)
 ON CONFLICT (code) DO UPDATE SET
   type = EXCLUDED.type,
   normal_balance = EXCLUDED.normal_balance,

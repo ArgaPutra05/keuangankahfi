@@ -119,6 +119,7 @@ CREATE TABLE IF NOT EXISTS `journal_entries` (
   `debit` DECIMAL(15,2) NOT NULL DEFAULT 0.00,
   `credit` DECIMAL(15,2) NOT NULL DEFAULT 0.00,
   `payment_method` VARCHAR(50) NOT NULL DEFAULT 'Tunai',
+  `receipt_image` LONGTEXT DEFAULT NULL,
   `is_non_cash` TINYINT(1) NOT NULL DEFAULT 0,
   `is_correction` TINYINT(1) NOT NULL DEFAULT 0,
   `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -196,7 +197,8 @@ INSERT INTO `accounts` (`code`, `name`, `type`, `normal_balance`, `fiscal_year`,
   ('512', 'Infaq / Sponsorship / Donatur', 'expense', 'debit', 2026, 1),
   ('601', 'Biaya Produksi Jahit', 'expense', 'debit', 2026, 1),
   ('602', 'Biaya Produksi Bordir', 'expense', 'debit', 2026, 1),
-  ('603', 'Biaya Produksi Sablon / Jersey / Kaos / Cetak Batik', 'expense', 'debit', 2026, 1)
+  ('603', 'Biaya Produksi Sablon / Jersey / Kaos / Cetak Batik', 'expense', 'debit', 2026, 1),
+  ('604', 'Biaya Produksi Lanyard', 'expense', 'debit', 2026, 1)
 ON DUPLICATE KEY UPDATE
   `type` = VALUES(`type`),
   `normal_balance` = VALUES(`normal_balance`),

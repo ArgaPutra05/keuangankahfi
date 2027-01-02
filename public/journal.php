@@ -11,7 +11,8 @@ check_existing_auth();
 
 $pdo = get_pdo();
 $accounts = get_accounts($pdo);
-$categories = get_business_categories();
+$categories = get_journal_categories();
+$recentInvoices = $pdo->query("SELECT id, invoice_no, customer_name FROM invoices ORDER BY invoice_date DESC, id DESC LIMIT 100")->fetchAll();
 $errors = [];
 
 // Simpan entri jurnal baru
@@ -21,14 +22,46 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     } else {
         $entryDate = trim((string)($_POST['entry_date'] ?? date('Y-m-d')));
         $accountId = (int)($_POST['account_id'] ?? 0);
-        $category = trim((string)($_POST['category'] ?? 'Operasional & Umum'));
-        $refNo = trim((string)($_POST['ref_no'] ?? ''));
+        $linkedInvoiceId = (int)($_POST['invoice_id'] ?? 0);
+        $category = trim((string)($_POST['category'] ?? 'Pengeluaran'));
         $description = trim((string)($_POST['description'] ?? ''));
         $txType = ($_POST['tx_type'] ?? 'credit') === 'debit' ? 'debit' : 'credit';
         $amount = parse_money($_POST['amount'] ?? 0);
         $paymentMethod = trim((string)($_POST['payment_method'] ?? 'Tunai'));
-        $isCorrection = !empty($_POST['is_correction']) ? 1 : 0;
-        $forceNonCash = !empty($_POST['is_non_cash']) ? 1 : 0;
+        $receiptDataUri = null;
+
+        if (!in_array($category, ['Pendapatan', 'Pengeluaran'], true)) {
+            $category = $txType === 'debit' ? 'Pendapatan' : 'Pengeluaran';
+        }
+
+        // Upload foto nota opsional (disimpan sebagai base64 data URI agar aman di XAMPP & Vercel)
+        if (!empty($_FILES['receipt_image']['tmp_name']) && is_uploaded_file($_FILES['receipt_image']['tmp_name'])) {
+            $fileSize = (int)($_FILES['receipt_image']['size'] ?? 0);
+            if ($fileSize > 2 * 1024 * 1024) {
+                $errors[] = 'Ukuran foto nota maksimal 2 MB.';
+            } else {
+                $mime = '';
+                if (function_exists('finfo_open')) {
+                    $fi = finfo_open(FILEINFO_MIME_TYPE);
+                    $mime = $fi ? (string)finfo_file($fi, $_FILES['receipt_image']['tmp_name']) : '';
+                    if ($fi) {
+                        finfo_close($fi);
+                    }
+                } else {
+                    $imgInfo = @getimagesize($_FILES['receipt_image']['tmp_name']);
+                    $mime = is_array($imgInfo) ? (string)($imgInfo['mime'] ?? '') : '';
+                }
+                $allowedMimes = ['image/jpeg', 'image/png', 'image/webp'];
+                if (!in_array($mime, $allowedMimes, true)) {
+                    $errors[] = 'Format foto nota harus JPG, PNG, atau WebP.';
+                } else {
+                    $rawImg = file_get_contents($_FILES['receipt_image']['tmp_name']);
+                    if ($rawImg !== false) {
+                        $receiptDataUri = 'data:' . $mime . ';base64,' . base64_encode($rawImg);
+                    }
+                }
+            }
+        }
 
         if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $entryDate)) {
             $errors[] = 'Tanggal transaksi tidak valid.';
@@ -48,47 +81,43 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $stmtAccName->execute([':id' => $accountId]);
             $accName = (string)($stmtAccName->fetchColumn() ?: '');
 
-            // Akun Piutang, Hutang, CASHBACK, POIN dipisahkan dari kas aktual (kecuali pelunasan nota di invoice_pay.php)
-            $isNonCash = ($forceNonCash === 1 || is_non_cash_account_name($accName)) ? 1 : 0;
-
             $debit = $txType === 'debit' ? $amount : 0.0;
             $credit = $txType === 'credit' ? $amount : 0.0;
 
             $stmt = $pdo->prepare(
-                "INSERT INTO journal_entries (entry_date, ref_no, account_id, category, description, debit, credit, payment_method, is_non_cash, is_correction)
-                 VALUES (:entry_date, :ref_no, :account_id, :category, :description, :debit, :credit, :payment_method, :is_non_cash, :is_correction)"
+                "INSERT INTO journal_entries (entry_date, invoice_id, account_id, category, description, debit, credit, payment_method, receipt_image, is_non_cash, is_correction)
+                 VALUES (:entry_date, :invoice_id, :account_id, :category, :description, :debit, :credit, :payment_method, :receipt_image, 0, 0)"
             );
             $stmt->execute([
                 ':entry_date'     => $entryDate,
-                ':ref_no'         => $refNo !== '' ? $refNo : null,
+                ':invoice_id'     => $linkedInvoiceId > 0 ? $linkedInvoiceId : null,
                 ':account_id'     => $accountId,
                 ':category'       => $category,
                 ':description'    => $description,
                 ':debit'          => $debit,
                 ':credit'         => $credit,
                 ':payment_method' => $paymentMethod,
-                ':is_non_cash'    => $isNonCash,
-                ':is_correction'  => $isCorrection,
+                ':receipt_image'  => $receiptDataUri,
             ]);
             $newJournalId = (int)$pdo->lastInsertId();
 
             log_audit(
                 $pdo,
-                $isCorrection ? 'CREATE_JOURNAL_CORRECTION' : 'CREATE_JOURNAL',
+                'CREATE_JOURNAL',
                 'journal_entries',
                 $newJournalId,
                 null,
                 [
-                    'entry_date'    => $entryDate,
-                    'account'       => $accName,
-                    'debit'         => $debit,
-                    'credit'        => $credit,
-                    'is_non_cash'   => $isNonCash,
-                    'is_correction' => $isCorrection,
+                    'entry_date' => $entryDate,
+                    'account'    => $accName,
+                    'invoice_id' => $linkedInvoiceId > 0 ? $linkedInvoiceId : null,
+                    'category'   => $category,
+                    'debit'      => $debit,
+                    'credit'     => $credit,
                 ]
             );
 
-            flash_set('success', $isCorrection ? 'Jurnal koreksi berhasil dicatat.' : 'Transaksi berhasil dicatat ke jurnal.');
+            flash_set('success', 'Transaksi berhasil dicatat ke jurnal.');
             header('Location: journal.php?' . http_build_query([
                 'mode'       => $_GET['mode'] ?? 'monthly',
                 'date'       => $_GET['date'] ?? date('Y-m-d'),
@@ -290,7 +319,7 @@ require __DIR__ . '/../includes/header.php';
         <h2 class="card-title">Catat Transaksi Kas / Belanja / Produksi</h2>
     </div>
     <div class="card-body">
-        <form method="post">
+        <form method="post" enctype="multipart/form-data">
             <input type="hidden" name="csrf_token" value="<?= e(csrf_token()) ?>">
             <div class="form-grid">
                 <div class="form-group col-2">
@@ -333,7 +362,7 @@ require __DIR__ . '/../includes/header.php';
                     <select name="category" id="categorySelect" class="form-control">
                         <?php foreach ($categories as $cat): ?>
                             <?php
-                            $catSel = $_POST['category'] ?? ($prefillCategory !== '' ? $prefillCategory : 'Operasional & Umum');
+                            $catSel = $_POST['category'] ?? ($prefillCategory === 'Penjualan' ? 'Pendapatan' : 'Pengeluaran');
                             ?>
                             <option value="<?= e($cat) ?>" <?= $catSel === $cat ? 'selected' : '' ?>>
                                 <?= e($cat) ?>
@@ -342,40 +371,43 @@ require __DIR__ . '/../includes/header.php';
                     </select>
                 </div>
 
-                <div class="form-group col-2">
-                    <label class="form-label" for="refNo">No. Ref / Bukti</label>
-                    <input type="text" name="ref_no" id="refNo" class="form-control" placeholder="Opsional"
-                           value="<?= e($_POST['ref_no'] ?? '') ?>">
+                <div class="form-group col-3">
+                    <label class="form-label" for="receiptImage">Upload Foto Nota (Opsional)</label>
+                    <input type="file" name="receipt_image" id="receiptImage" class="form-control" accept="image/jpeg,image/png,image/webp">
+                    <span class="form-hint">JPG / PNG / WebP, maks. 2 MB</span>
                 </div>
-                <div class="form-group col-5">
+                <div class="form-group col-4">
                     <label class="form-label" for="descInput">Uraian / Keterangan *</label>
                     <input type="text" name="description" id="descInput" class="form-control" required
-                           placeholder="Misal: Belanja kain drifit / Bayar jahit Jersey"
+                           placeholder="Tulis keterangan transaksi"
                            value="<?= e($_POST['description'] ?? $prefillDesc) ?>">
                 </div>
                 <div class="form-group col-3">
                     <label class="form-label" for="amountInput">Nominal (Rp) *</label>
-                    <input type="number" min="1" step="100" name="amount" id="amountInput" class="form-control text-right" required
+                    <input type="number" min="1" step="1" name="amount" id="amountInput" class="form-control text-right" required
+                           placeholder="0"
                            value="<?= e($_POST['amount'] ?? $prefillCredit) ?>">
                 </div>
                 <div class="form-group col-2">
                     <label class="form-label" for="pmSelect">Metode</label>
                     <select name="payment_method" id="pmSelect" class="form-control">
-                        <?php foreach (['Tunai', 'Transfer Bank', 'QRIS', 'Non-Tunai'] as $pm): ?>
+                        <?php foreach (['Tunai', 'Transfer Bank', 'QRIS'] as $pm): ?>
                             <option value="<?= e($pm) ?>"><?= e($pm) ?></option>
                         <?php endforeach; ?>
                     </select>
                 </div>
 
-                <div class="col-12" style="display:flex;gap:18px;align-items:center;flex-wrap:wrap;">
-                    <label style="display:inline-flex;align-items:center;gap:6px;font-weight:600;cursor:pointer;">
-                        <input type="checkbox" name="is_non_cash" value="1">
-                        Entri Non-Tunai (Otomatis aktif untuk Piutang / Hutang / CASHBACK / POIN)
-                    </label>
-                    <label style="display:inline-flex;align-items:center;gap:6px;font-weight:600;cursor:pointer;">
-                        <input type="checkbox" name="is_correction" value="1">
-                        Tandai sebagai Jurnal Koreksi
-                    </label>
+                <div class="form-group col-6">
+                    <label class="form-label" for="linkedInvoiceId">Sambungkan ke Nota Penjualan (Opsional, untuk HPP)</label>
+                    <select name="invoice_id" id="linkedInvoiceId" class="form-control">
+                        <option value="0">-- Tidak disambungkan ke Nota tertentu --</option>
+                        <?php foreach ($recentInvoices as $rinv): ?>
+                            <option value="<?= (int)$rinv['id'] ?>">
+                                <?= e($rinv['invoice_no'] . ' — ' . $rinv['customer_name']) ?>
+                            </option>
+                        <?php endforeach; ?>
+                    </select>
+                    <span class="form-hint">Pilih nota jika ini biaya Belanja / Jahit / Bordir / Jersey / Kaos / Lanyard agar otomatis masuk HPP Laporan Penjualan.</span>
                 </div>
 
                 <div class="col-12">
@@ -395,7 +427,7 @@ require __DIR__ . '/../includes/header.php';
             <thead>
             <tr>
                 <th>Tanggal</th>
-                <th>Ref</th>
+                <th>Foto Nota</th>
                 <th>Rekening (Rek)</th>
                 <th>Kategori</th>
                 <th>Uraian</th>
@@ -423,7 +455,14 @@ require __DIR__ . '/../includes/header.php';
                     ?>
                     <tr class="<?= $isNonCashRow ? 'row-highlight' : '' ?>">
                         <td><?= e(date('d/m/Y', strtotime($row['entry_date']))) ?></td>
-                        <td><?= e($row['ref_no'] ?: '-') ?></td>
+                        <td class="text-center">
+                            <?php if (!empty($row['receipt_image'])): ?>
+                                <button type="button" class="btn btn-outline btn-sm view-receipt-btn"
+                                        data-img="<?= e($row['receipt_image']) ?>">Lihat Nota</button>
+                            <?php else: ?>
+                                <small><?= e($row['ref_no'] ?: '-') ?></small>
+                            <?php endif; ?>
+                        </td>
                         <td><strong><?= e($row['account_code']) ?></strong> &mdash; <?= e($row['account_name']) ?></td>
                         <td><?= e($row['category']) ?></td>
                         <td>

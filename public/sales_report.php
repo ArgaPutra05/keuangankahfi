@@ -61,6 +61,43 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'save_
                 ':notes'      => $hppNotes !== '' ? $hppNotes : null,
             ]);
 
+            // Sinkronisasi otomatis HPP pesanan ke Jurnal Harian (tanpa duplikasi)
+            $syncRef = 'HPP-' . $invId;
+            $stmtInvInfo = $pdo->prepare("SELECT invoice_no, invoice_date, customer_name FROM invoices WHERE id = :id LIMIT 1");
+            $stmtInvInfo->execute([':id' => $invId]);
+            $invInfo = $stmtInvInfo->fetch();
+            $syncDate = $invInfo['invoice_date'] ?? date('Y-m-d');
+            $syncLabel = $invInfo ? ($invInfo['invoice_no'] . ' - ' . $invInfo['customer_name']) : ('Nota #' . $invId);
+
+            $pdo->prepare("DELETE FROM journal_entries WHERE invoice_id = :id AND ref_no = :ref")
+                ->execute([':id' => $invId, ':ref' => $syncRef]);
+
+            $hppMap = [
+                'Biaya Belanja'                                       => ['amount' => $belanja, 'label' => 'HPP Belanja Kain & Bahan'],
+                'Biaya Produksi Jahit'                                => ['amount' => $jahit,   'label' => 'HPP Produksi Jahit'],
+                'Biaya Produksi Bordir'                               => ['amount' => $bordir,  'label' => 'HPP Produksi Bordir'],
+                'Biaya Produksi Sablon / Jersey / Kaos / Cetak Batik' => ['amount' => $jersey,  'label' => 'HPP Produksi Jersey / Sablon / Kaos'],
+            ];
+            $stmtInsJr = $pdo->prepare(
+                "INSERT INTO journal_entries (entry_date, ref_no, invoice_id, account_id, category, description, debit, credit, payment_method, is_non_cash, is_correction)
+                 VALUES (:entry_date, :ref_no, :invoice_id, :account_id, 'Pengeluaran', :description, 0.00, :credit, 'Tunai', 0, 0)"
+            );
+            foreach ($hppMap as $accName => $meta) {
+                if ($meta['amount'] > 0) {
+                    $accId = get_account_id_by_name($pdo, $accName);
+                    if ($accId !== null) {
+                        $stmtInsJr->execute([
+                            ':entry_date'  => $syncDate,
+                            ':ref_no'      => $syncRef,
+                            ':invoice_id'  => $invId,
+                            ':account_id'  => $accId,
+                            ':description' => $meta['label'] . ' (' . $syncLabel . ')',
+                            ':credit'      => $meta['amount'],
+                        ]);
+                    }
+                }
+            }
+
             log_audit(
                 $pdo,
                 'UPDATE_ORDER_HPP',
@@ -130,10 +167,10 @@ $sql = "SELECT
             COALESCE(MAX(h.bordir_amount), 0) AS hpp_bordir,
             COALESCE(MAX(h.jersey_amount), 0) AS hpp_jersey,
             MAX(h.notes) AS hpp_notes,
-            (SELECT COALESCE(SUM(j.credit), 0) FROM journal_entries j WHERE j.invoice_id = i.id AND j.category IN ('Belanja Kain', 'Belanja Bahan')) AS jr_belanja,
-            (SELECT COALESCE(SUM(j.credit), 0) FROM journal_entries j WHERE j.invoice_id = i.id AND j.category = 'Produksi Jahit') AS jr_jahit,
-            (SELECT COALESCE(SUM(j.credit), 0) FROM journal_entries j WHERE j.invoice_id = i.id AND j.category = 'Produksi Bordir') AS jr_bordir,
-            (SELECT COALESCE(SUM(j.credit), 0) FROM journal_entries j WHERE j.invoice_id = i.id AND j.category IN ('Produksi Jersey (Full-Print Sublimation)', 'Produksi Sablon', 'Produksi Kaos (Non-Katun)', 'Produksi Kaos (Katun)')) AS jr_jersey
+            (SELECT COALESCE(SUM(j.credit), 0) FROM journal_entries j INNER JOIN accounts a ON a.id = j.account_id WHERE j.invoice_id = i.id AND a.name = 'Biaya Belanja') AS jr_belanja,
+            (SELECT COALESCE(SUM(j.credit), 0) FROM journal_entries j INNER JOIN accounts a ON a.id = j.account_id WHERE j.invoice_id = i.id AND a.name = 'Biaya Produksi Jahit') AS jr_jahit,
+            (SELECT COALESCE(SUM(j.credit), 0) FROM journal_entries j INNER JOIN accounts a ON a.id = j.account_id WHERE j.invoice_id = i.id AND a.name = 'Biaya Produksi Bordir') AS jr_bordir,
+            (SELECT COALESCE(SUM(j.credit), 0) FROM journal_entries j INNER JOIN accounts a ON a.id = j.account_id WHERE j.invoice_id = i.id AND a.name IN ('Biaya Produksi Sablon / Jersey / Kaos / Cetak Batik', 'Biaya Produksi Lanyard')) AS jr_jersey
         FROM invoices i
         LEFT JOIN invoice_items it ON it.invoice_id = i.id
         LEFT JOIN order_hpp_costs h ON h.invoice_id = i.id
@@ -168,10 +205,10 @@ foreach ($rows as $r) {
         $settledAmt = max(0.0, (float)$r['paid_amount'] - $dpAmt);
     }
 
-    $hppBelanja = (float)$r['hpp_belanja'] > 0 ? (float)$r['hpp_belanja'] : (float)$r['jr_belanja'];
-    $hppJahit   = (float)$r['hpp_jahit'] > 0 ? (float)$r['hpp_jahit'] : (float)$r['jr_jahit'];
-    $hppBordir  = (float)$r['hpp_bordir'] > 0 ? (float)$r['hpp_bordir'] : (float)$r['jr_bordir'];
-    $hppJersey  = (float)$r['hpp_jersey'] > 0 ? (float)$r['hpp_jersey'] : (float)$r['jr_jersey'];
+    $hppBelanja = max((float)$r['hpp_belanja'], (float)$r['jr_belanja']);
+    $hppJahit   = max((float)$r['hpp_jahit'], (float)$r['jr_jahit']);
+    $hppBordir  = max((float)$r['hpp_bordir'], (float)$r['jr_bordir']);
+    $hppJersey  = max((float)$r['hpp_jersey'], (float)$r['jr_jersey']);
     $totalHpp   = $hppBelanja + $hppJahit + $hppBordir + $hppJersey;
     $margin     = $grandTotal - $totalHpp;
 
@@ -324,19 +361,19 @@ require __DIR__ . '/../includes/header.php';
                 <div class="form-grid">
                     <div class="form-group col-3">
                         <label class="form-label">Belanja Kain &amp; Bahan (Rp)</label>
-                        <input type="number" min="0" step="100" name="belanja_amount" class="form-control text-right" value="<?= e((string)(int)$editHppRow['_hpp_belanja']) ?>">
+                        <input type="number" min="0" step="1" name="belanja_amount" class="form-control text-right" value="<?= e((string)(int)$editHppRow['_hpp_belanja']) ?>">
                     </div>
                     <div class="form-group col-3">
                         <label class="form-label">Biaya Produksi Jahit (Rp)</label>
-                        <input type="number" min="0" step="100" name="jahit_amount" class="form-control text-right" value="<?= e((string)(int)$editHppRow['_hpp_jahit']) ?>">
+                        <input type="number" min="0" step="1" name="jahit_amount" class="form-control text-right" value="<?= e((string)(int)$editHppRow['_hpp_jahit']) ?>">
                     </div>
                     <div class="form-group col-3">
                         <label class="form-label">Biaya Produksi Bordir (Rp)</label>
-                        <input type="number" min="0" step="100" name="bordir_amount" class="form-control text-right" value="<?= e((string)(int)$editHppRow['_hpp_bordir']) ?>">
+                        <input type="number" min="0" step="1" name="bordir_amount" class="form-control text-right" value="<?= e((string)(int)$editHppRow['_hpp_bordir']) ?>">
                     </div>
                     <div class="form-group col-3">
-                        <label class="form-label">Biaya Jersey / Sablon / Kaos (Rp)</label>
-                        <input type="number" min="0" step="100" name="jersey_amount" class="form-control text-right" value="<?= e((string)(int)$editHppRow['_hpp_jersey']) ?>">
+                        <label class="form-label">Biaya Jersey / Sablon / Kaos / Lanyard (Rp)</label>
+                        <input type="number" min="0" step="1" name="jersey_amount" class="form-control text-right" value="<?= e((string)(int)$editHppRow['_hpp_jersey']) ?>">
                     </div>
                     <div class="form-group col-12">
                         <label class="form-label">Catatan HPP</label>

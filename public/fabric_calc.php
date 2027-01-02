@@ -1,6 +1,6 @@
 <?php
 /**
- * Kalkulator Kebutuhan Kain & Belanja (Rumus Paten Spreadsheet Kahfi Konveksi)
+ * Kalkulator Kebutuhan Kain & Belanja (Rumus Paten Spreadsheet + Multi-Warna)
  */
 
 declare(strict_types=1);
@@ -58,6 +58,11 @@ require __DIR__ . '/../includes/header.php';
         <div class="card-body">
             <form id="fabricCalcForm" onsubmit="return false;">
                 <div class="form-grid">
+                    <div class="form-group col-12">
+                        <label class="form-label" for="fcOrderName">Nama Pesanan (Pesanan Siapa) *</label>
+                        <input type="text" id="fcOrderName" class="form-control" placeholder="Nama customer / instansi / komunitas">
+                    </div>
+
                     <div class="form-group col-6">
                         <label class="form-label" for="fcProduct">Jenis Pesanan (Sheet RUMUS)</label>
                         <select id="fcProduct" class="form-control">
@@ -68,7 +73,7 @@ require __DIR__ . '/../includes/header.php';
                             <?php endforeach; ?>
                         </select>
                     </div>
-                    <div class="form-group col-6">
+                    <div class="form-group col-4">
                         <label class="form-label" for="fcFabricType">Jenis Kain (Sheet Harga Kain)</label>
                         <select id="fcFabricType" class="form-control">
                             <?php foreach ($fabrics as $fb): ?>
@@ -78,17 +83,8 @@ require __DIR__ . '/../includes/header.php';
                             <?php endforeach; ?>
                         </select>
                     </div>
-
-                    <div class="form-group col-4">
-                        <label class="form-label" for="fcPricePerMeter">Harga Kain / Unit (Rp)</label>
-                        <input type="number" id="fcPricePerMeter" class="form-control text-right" min="0" step="500" value="29500">
-                    </div>
-                    <div class="form-group col-4">
-                        <label class="form-label" for="fcWidth">Lebar Kain (cm)</label>
-                        <input type="number" id="fcWidth" class="form-control text-right" min="90" max="240" value="150">
-                    </div>
-                    <div class="form-group col-4">
-                        <label class="form-label" for="fcTolerance">Toleransi Susut (%)</label>
+                    <div class="form-group col-2">
+                        <label class="form-label" for="fcTolerance">Susut (%)</label>
                         <input type="number" id="fcTolerance" class="form-control text-right" min="0" max="30" step="0.5" value="0">
                     </div>
 
@@ -104,13 +100,55 @@ require __DIR__ . '/../includes/header.php';
                             <?php endforeach; ?>
                         </div>
                     </div>
+
+                    <div class="col-12" style="margin-top:8px;">
+                        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;gap:8px;flex-wrap:wrap;">
+                            <div class="form-label" style="margin:0;">Kombinasi Warna &amp; Lebar Kain (bisa tambah &gt; 1 warna)</div>
+                            <button type="button" id="addFabricColorBtn" class="btn btn-primary btn-sm">+ Tambah Warna</button>
+                        </div>
+                        <div class="table-responsive">
+                            <table class="table">
+                                <thead>
+                                <tr>
+                                    <th>Warna Kain</th>
+                                    <th class="num" style="width:120px;">Lebar Kain (cm)</th>
+                                    <th class="num" style="width:110px;">Porsi (%)</th>
+                                    <th class="num" style="width:135px;">Harga / Unit (Rp)</th>
+                                    <th class="num" style="width:120px;">Kebutuhan</th>
+                                    <th class="text-center" style="width:55px;">Hapus</th>
+                                </tr>
+                                </thead>
+                                <tbody id="fabricColorsBody">
+                                <tr class="fc-color-row">
+                                    <td>
+                                        <input type="text" class="form-control fc-color-name" placeholder="Contoh: Hitam" value="Utama">
+                                    </td>
+                                    <td>
+                                        <input type="number" min="90" max="240" class="form-control text-right fc-color-width" value="150">
+                                    </td>
+                                    <td>
+                                        <input type="number" min="1" max="100" step="1" class="form-control text-right fc-color-share" value="100">
+                                    </td>
+                                    <td>
+                                        <input type="number" min="0" step="1" class="form-control text-right fc-color-price" value="29500">
+                                    </td>
+                                    <td class="num"><strong class="fc-color-out">0.00 m</strong></td>
+                                    <td class="text-center">
+                                        <button type="button" class="btn btn-outline btn-sm fc-remove-color">&times;</button>
+                                    </td>
+                                </tr>
+                                </tbody>
+                            </table>
+                        </div>
+                        <span class="form-hint">Untuk kombinasi 2 warna, klik <strong>+ Tambah Warna</strong> lalu atur porsi masing-masing (misal 70% badan dan 30% kombinasi).</span>
+                    </div>
                 </div>
             </form>
 
             <div class="note-box" style="margin-top:16px;">
                 <strong>Rumus Paten Aktif:</strong>
-                Menggunakan standar sheet <code>RUMUS</code> &amp; <code>Harga Kain dll</code>
-                (contoh: <code>PDH Lengan Pendek &times; 22 pcs = 26,4 m kain &amp; 176 kancing</code>;
+                Standar sheet <code>RUMUS</code> &amp; <code>Harga Kain dll</code>
+                (<code>PDH Lengan Pendek &times; 22 pcs = 26,4 m kain &amp; 176 kancing</code>;
                 <code>Peles Rp 11.000/m</code>, <code>Furing Rp 20.000/m</code>, <code>Kancing Rp 63/pcs</code>, <code>Gabus Rp 1.000/pcs</code>).
             </div>
         </div>
@@ -119,17 +157,24 @@ require __DIR__ . '/../includes/header.php';
     <div class="summary-box">
         <h3 style="margin:0 0 14px;color:#FACC15;">Kebutuhan per @ (Hasil Paten)</h3>
         <div class="summary-row">
+            <span>Nama Pesanan</span>
+            <strong id="fcOutOrderName">-</strong>
+        </div>
+        <div class="summary-row">
             <span>Total Jumlah Pakaian</span>
             <strong id="fcOutQty">0 pcs</strong>
         </div>
         <div class="summary-row total">
-            <span>Kebutuhan Kain</span>
+            <span>Total Kebutuhan Kain</span>
             <span id="fcOutMeters">0.00 meter</span>
         </div>
         <div class="summary-row">
             <span>Konversi Yard (jika meter)</span>
             <strong id="fcOutYards">0.00 yard</strong>
         </div>
+
+        <div id="fcOutColorList" style="margin:10px 0;padding:10px;background:rgba(255,255,255,0.07);border-radius:6px;font-size:12.5px;"></div>
+
         <div class="summary-row">
             <span>Kancing (Biasa / Besar / Kecil)</span>
             <strong id="fcOutButtons">0 pcs</strong>

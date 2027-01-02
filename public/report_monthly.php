@@ -71,13 +71,15 @@ $accountReport = $stmtAcc->fetchAll();
 // ---------------------------------------------------------------------------
 $revenueAccounts = ['Penjualan', 'Pendapatan Lain - Lain'];
 $hppAccountNames = [
+    'Biaya Belanja',
     'Biaya Produksi Jahit',
     'Biaya Produksi Bordir',
     'Biaya Produksi Sablon / Jersey / Kaos / Cetak Batik',
+    'Biaya Produksi Lanyard',
 ];
 $opexAccountNames = [
     'Biaya Gaji', 'Biaya Wifi', 'Biaya Listrik', 'Biaya Admin', 'Biaya Iklan',
-    'Biaya Operasional', 'Biaya Marketing', 'Biaya Belanja', 'Biaya Media',
+    'Biaya Operasional', 'Biaya Marketing', 'Biaya Media',
     'Rapat Koordinasi', 'Infaq / Sponsorship / Donatur', 'Biaya Lain - Lain',
     'CASHBACK', 'POIN',
 ];
@@ -88,15 +90,6 @@ $opexItems = [];
 $totalRevenue = 0.0;
 $totalHppJournal = 0.0;
 $totalOpex = 0.0;
-
-// Belanja Kain & Belanja Bahan dari jurnal (meski dicatat ke Biaya Belanja, pisahkan kategori Belanja Kain/Bahan untuk HPP)
-$stmtBelanjaHpp = $pdo->prepare(
-    "SELECT COALESCE(SUM(credit), 0) FROM journal_entries
-     WHERE entry_date BETWEEN :start_date AND :end_date
-       AND category IN ('Belanja Kain', 'Belanja Bahan')"
-);
-$stmtBelanjaHpp->execute([':start_date' => $startDate, ':end_date' => $endDate]);
-$belanjaKainBahan = (float)$stmtBelanjaHpp->fetchColumn();
 
 foreach ($accountReport as $ar) {
     $name = $ar['name'];
@@ -114,18 +107,17 @@ foreach ($accountReport as $ar) {
         $totalHppJournal += $val;
     } elseif (in_array($name, $opexAccountNames, true)) {
         $val = in_array($name, ['CASHBACK', 'POIN'], true) ? ($credit > 0 ? $credit : $debit) : $credit;
-        // Hindari double count jika Belanja Kain/Bahan masuk ke Biaya Belanja
-        if ($name === 'Biaya Belanja' && $belanjaKainBahan > 0) {
-            $val = max(0.0, $credit - $belanjaKainBahan);
-        }
         $opexItems[] = ['name' => $name, 'amount' => $val];
         $totalOpex += $val;
     }
 }
 
-if ($belanjaKainBahan > 0) {
-    array_unshift($hppItems, ['name' => 'Belanja Kain & Belanja Bahan', 'amount' => $belanjaKainBahan]);
-    $totalHppJournal += $belanjaKainBahan;
+$belanjaKainBahan = 0.0;
+foreach ($hppItems as $hiCheck) {
+    if ($hiCheck['name'] === 'Biaya Belanja') {
+        $belanjaKainBahan = (float)$hiCheck['amount'];
+        break;
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -296,7 +288,7 @@ require __DIR__ . '/../includes/header.php';
             <div>
                 <table class="table">
                     <thead>
-                    <tr><th colspan="2">Beban Operasional</th></tr>
+                    <tr><th colspan="2">Biaya Operasional</th></tr>
                     </thead>
                     <tbody>
                     <?php foreach ($opexItems as $oi): ?>
@@ -306,7 +298,7 @@ require __DIR__ . '/../includes/header.php';
                         </tr>
                     <?php endforeach; ?>
                     <tr class="row-highlight">
-                        <td><strong>Total Beban Operasional</strong></td>
+                        <td><strong>Total Biaya Operasional</strong></td>
                         <td class="num"><strong><?= e(format_rupiah($totalOpex)) ?></strong></td>
                     </tr>
                     </tbody>
@@ -322,7 +314,7 @@ require __DIR__ . '/../includes/header.php';
                         <strong>&minus; <?= e(format_rupiah($effectiveHpp)) ?></strong>
                     </div>
                     <div class="summary-row">
-                        <span>Total Beban Operasional</span>
+                        <span>Total Biaya Operasional</span>
                         <strong>&minus; <?= e(format_rupiah($totalOpex)) ?></strong>
                     </div>
                     <div class="summary-row total">
@@ -479,6 +471,6 @@ require __DIR__ . '/../includes/header.php';
 
 <script id="monthlyChartData" type="application/json"><?= json_encode($chartPayload, JSON_UNESCAPED_UNICODE) ?></script>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
-<script src="../assets/js/charts.js?v=2"></script>
+<script src="../assets/js/charts.js?v=3"></script>
 
 <?php require __DIR__ . '/../includes/footer.php'; ?>

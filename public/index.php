@@ -267,6 +267,6 @@ require __DIR__ . '/../includes/header.php';
 
 <script id="dashboardChartData" type="application/json"><?= json_encode($dashChartPayload, JSON_UNESCAPED_UNICODE) ?></script>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
-<script src="../assets/js/charts.js?v=2"></script>
+<script src="../assets/js/charts.js?v=3"></script>
 
 <?php require __DIR__ . '/../includes/footer.php'; ?>

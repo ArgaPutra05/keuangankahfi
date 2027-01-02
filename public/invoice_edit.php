@@ -31,7 +31,7 @@ $stmtPay = $pdo->prepare("SELECT * FROM invoice_payments WHERE invoice_id = :id 
 $stmtPay->execute([':id' => $invoiceId]);
 $payments = $stmtPay->fetchAll();
 
-$categories = get_business_categories();
+$categories = get_invoice_categories();
 $sizes = get_garment_sizes();
 $errors = [];
 
@@ -290,13 +290,7 @@ require __DIR__ . '/../includes/header.php';
                 </div>
                 <div class="form-group col-3">
                     <label class="form-label" for="invoiceCategory">Kategori Utama *</label>
-                    <select name="invoice_category" id="invoiceCategory" class="form-control">
-                        <?php foreach ($categories as $cat): ?>
-                            <option value="<?= e($cat) ?>" <?= ($invoice['category'] === $cat) ? 'selected' : '' ?>>
-                                <?= e($cat) ?>
-                            </option>
-                        <?php endforeach; ?>
-                    </select>
+                    <input type="text" name="invoice_category" id="invoiceCategory" class="form-control" value="Penjualan" readonly>
                 </div>
                 <div class="form-group col-3">
                     <label class="form-label" for="discountInput">Diskon (Rp)</label>
@@ -370,13 +364,10 @@ require __DIR__ . '/../includes/header.php';
                                 <input type="text" name="product_name[]" class="form-control" required value="<?= e($it['product_name']) ?>">
                             </td>
                             <td>
-                                <select name="item_category[]" class="form-control" style="margin-bottom:6px;">
-                                    <?php foreach ($categories as $cat): ?>
-                                        <option value="<?= e($cat) ?>" <?= ($it['category'] === $cat) ? 'selected' : '' ?>><?= e($cat) ?></option>
-                                    <?php endforeach; ?>
-                                </select>
+                                <input type="hidden" name="item_category[]" value="Penjualan">
+                                <div style="font-size:11.5px;font-weight:700;margin-bottom:4px;">Penjualan</div>
                                 <input type="text" name="material_note[]" class="form-control" value="<?= e($it['material_note'] ?? '') ?>"
-                                       placeholder="Full-Print Sublimation / Non-Katun">
+                                       placeholder="Catatan bahan / spesifikasi">
                             </td>
                             <?php foreach (array_keys($sizes) as $szKey): ?>
                                 <td>

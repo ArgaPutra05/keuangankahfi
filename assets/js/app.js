@@ -166,34 +166,88 @@ document.addEventListener('DOMContentLoaded', () => {
     };
 
     const fabricSelect = document.getElementById('fcFabricType');
-    const priceInput = document.getElementById('fcPricePerMeter');
+    const colorsBody = document.getElementById('fabricColorsBody');
+    const addColorBtn = document.getElementById('addFabricColorBtn');
+
     fabricSelect?.addEventListener('change', () => {
       const opt = fabricSelect.options[fabricSelect.selectedIndex];
       const p = opt?.getAttribute('data-price');
-      if (p && priceInput) {
-        priceInput.value = p;
+      if (p && colorsBody) {
+        colorsBody.querySelectorAll('.fc-color-price').forEach((inp) => {
+          inp.value = p;
+        });
+      }
+      computeFabric();
+    });
+
+    addColorBtn?.addEventListener('click', () => {
+      if (!colorsBody) return;
+      const firstRow = colorsBody.querySelector('tr.fc-color-row');
+      if (!firstRow) return;
+      const clone = firstRow.cloneNode(true);
+      clone.querySelector('.fc-color-name').value = '';
+      clone.querySelector('.fc-color-name').placeholder = 'Nama warna kombinasi';
+      clone.querySelector('.fc-color-share').value = '30';
+      colorsBody.appendChild(clone);
+      computeFabric();
+    });
+
+    colorsBody?.addEventListener('click', (e) => {
+      if (e.target.classList.contains('fc-remove-color')) {
+        const rows = colorsBody.querySelectorAll('tr.fc-color-row');
+        if (rows.length > 1) {
+          e.target.closest('tr.fc-color-row')?.remove();
+          computeFabric();
+        }
       }
     });
 
     const sizesList = ['s', 'm', 'l', 'xl', 'xxl', 'xxxl', 'xxxxl'];
 
     const computeFabric = () => {
+      const orderName = (document.getElementById('fcOrderName')?.value || '').trim();
       const product = document.getElementById('fcProduct')?.value || 'PDH Lengan Pendek';
       const fabricName = fabricSelect?.value || 'American';
       const rule = spreadsheetRumus[product] || spreadsheetRumus['PDH Lengan Pendek'];
-      const widthCm = Math.max(90, parseFloat(document.getElementById('fcWidth')?.value || '150'));
       const tolerancePct = Math.max(0, parseFloat(document.getElementById('fcTolerance')?.value || '0'));
-      const pricePerUnit = Math.max(0, parseFloat(priceInput?.value || '0'));
 
       let totalQty = 0;
       sizesList.forEach((sz) => {
         totalQty += Math.max(0, parseInt(document.getElementById('fc_qty_' + sz)?.value || '0', 10));
       });
 
-      const widthFactor = rule.unit === 'meter' ? (150 / widthCm) : 1;
-      const rawKain = totalQty * rule.kain * widthFactor;
-      const finalKain = rawKain * (1 + tolerancePct / 100);
-      const finalYards = rule.unit === 'meter' ? (finalKain * 1.09361) : 0;
+      let finalKainTotal = 0;
+      let kainCostTotal = 0;
+      const colorBreakdownLines = [];
+      const colorSummaryHtml = [];
+
+      const rows = colorsBody ? colorsBody.querySelectorAll('tr.fc-color-row') : [];
+      rows.forEach((row, idx) => {
+        const colorName = (row.querySelector('.fc-color-name')?.value || '').trim() || `Warna ${idx + 1}`;
+        const widthCm = Math.max(90, parseFloat(row.querySelector('.fc-color-width')?.value || '150'));
+        const sharePct = Math.max(0, parseFloat(row.querySelector('.fc-color-share')?.value || '100'));
+        const unitPrice = Math.max(0, parseFloat(row.querySelector('.fc-color-price')?.value || '0'));
+
+        const widthFactor = rule.unit === 'meter' ? (150 / widthCm) : 1;
+        const need = totalQty * rule.kain * (sharePct / 100) * widthFactor * (1 + tolerancePct / 100);
+        const cost = need * unitPrice;
+
+        finalKainTotal += need;
+        kainCostTotal += cost;
+
+        const outCell = row.querySelector('.fc-color-out');
+        if (outCell) outCell.textContent = `${need.toFixed(2)} ${rule.unit}`;
+
+        colorBreakdownLines.push(`${colorName} (L.${widthCm}cm, ${sharePct}%): ${need.toFixed(2)} ${rule.unit}`);
+        colorSummaryHtml.push(
+          `<div style="display:flex;justify-content:space-between;gap:8px;padding:2px 0;">
+             <span>&bull; ${colorName} (${widthCm}cm, ${sharePct}%)</span>
+             <strong>${need.toFixed(2)} ${rule.unit}</strong>
+           </div>`
+        );
+      });
+
+      const finalYards = rule.unit === 'meter' ? (finalKainTotal * 1.09361) : 0;
 
       const kBiasaTotal = totalQty * rule.kBiasa;
       const kBesarTotal = totalQty * rule.kBesar;
@@ -205,16 +259,21 @@ document.addEventListener('DOMContentLoaded', () => {
       const otherTotal = totalQty * rule.otherQty;
 
       // Harga komponen dari sheet Harga Kain dll
-      const kainCost = finalKain * pricePerUnit;
       const buttonCost = totalButtons * 63; // 1 gros 9rb isi 144 (Rp 63/pcs)
       const liningUnitPrice = rule.liningType === 'Peles' ? 11000 : (rule.liningType === 'Furing' ? 20000 : 0);
       const liningCost = liningTotal * liningUnitPrice;
       const otherCost = rule.otherName === 'Gabus Pundak' ? (otherTotal * 1000) : 0;
-      const totalCost = Math.round(kainCost + buttonCost + liningCost + otherCost);
+      const totalCost = Math.round(kainCostTotal + buttonCost + liningCost + otherCost);
 
+      document.getElementById('fcOutOrderName').textContent = orderName || '-';
       document.getElementById('fcOutQty').textContent = totalQty.toLocaleString('id-ID') + ' pcs';
-      document.getElementById('fcOutMeters').textContent = finalKain.toFixed(2) + ' ' + rule.unit;
+      document.getElementById('fcOutMeters').textContent = finalKainTotal.toFixed(2) + ' ' + rule.unit;
       document.getElementById('fcOutYards').textContent = rule.unit === 'meter' ? (finalYards.toFixed(2) + ' yard') : '-';
+
+      const colorListEl = document.getElementById('fcOutColorList');
+      if (colorListEl) {
+        colorListEl.innerHTML = '<div style="font-weight:700;color:#FACC15;margin-bottom:4px;">Rincian per Warna:</div>' + colorSummaryHtml.join('');
+      }
 
       const btnParts = [];
       if (kBiasaTotal > 0) btnParts.push(`Biasa: ${kBiasaTotal}`);
@@ -229,9 +288,10 @@ document.addEventListener('DOMContentLoaded', () => {
 
       const copyBtn = document.getElementById('copyToJournalBtn');
       if (copyBtn) {
-        const desc = `Belanja Kain ${fabricName} - ${product} (${totalQty} pcs, ${finalKain.toFixed(2)} ${rule.unit})`;
+        const orderPrefix = orderName ? `[Pesanan: ${orderName}] ` : '';
+        const desc = `${orderPrefix}Belanja Kain ${fabricName} - ${product} (${totalQty} pcs) | ${colorBreakdownLines.join(', ')}`;
         const params = new URLSearchParams({
-          prefill_category: 'Belanja Kain',
+          prefill_category: 'Pengeluaran',
           prefill_account: 'Biaya Belanja',
           prefill_desc: desc,
           prefill_credit: String(totalCost > 0 ? totalCost : ''),
@@ -277,6 +337,19 @@ document.addEventListener('DOMContentLoaded', () => {
       setTimeout(() => { btn.textContent = orig; }, 1800);
     } catch {
       window.prompt('Salin ringkasan WhatsApp di bawah ini:', text);
+    }
+  });
+
+  // 6. Preview Modal Foto Nota di Jurnal Harian
+  document.addEventListener('click', (e) => {
+    const btn = e.target.closest('.view-receipt-btn');
+    if (!btn) return;
+    const imgSrc = btn.getAttribute('data-img') || '';
+    const modal = document.getElementById('receiptModal');
+    const modalImg = document.getElementById('receiptModalImg');
+    if (modal && modalImg && imgSrc) {
+      modalImg.src = imgSrc;
+      modal.style.display = 'flex';
     }
   });
 });

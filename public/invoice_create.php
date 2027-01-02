@@ -10,7 +10,7 @@ require_once __DIR__ . '/../includes/helpers.php';
 check_existing_auth();
 
 $pdo = get_pdo();
-$categories = get_business_categories();
+$categories = get_invoice_categories();
 $sizes = get_garment_sizes();
 $errors = [];
 
@@ -270,13 +270,7 @@ require __DIR__ . '/../includes/header.php';
                 </div>
                 <div class="form-group col-3">
                     <label class="form-label" for="invoiceCategory">Kategori Utama *</label>
-                    <select name="invoice_category" id="invoiceCategory" class="form-control">
-                        <?php foreach ($categories as $cat): ?>
-                            <option value="<?= e($cat) ?>" <?= (($_POST['invoice_category'] ?? 'Penjualan') === $cat) ? 'selected' : '' ?>>
-                                <?= e($cat) ?>
-                            </option>
-                        <?php endforeach; ?>
-                    </select>
+                    <input type="text" name="invoice_category" id="invoiceCategory" class="form-control" value="Penjualan" readonly>
                 </div>
                 <div class="form-group col-3">
                     <label class="form-label" for="paymentMethod">Metode Bayar DP</label>
@@ -353,13 +347,10 @@ require __DIR__ . '/../includes/header.php';
                                    placeholder="Misal: Jersey Futsal / PDH">
                         </td>
                         <td>
-                            <select name="item_category[]" class="form-control" style="margin-bottom:6px;">
-                                <?php foreach ($categories as $cat): ?>
-                                    <option value="<?= e($cat) ?>"><?= e($cat) ?></option>
-                                <?php endforeach; ?>
-                            </select>
+                            <input type="hidden" name="item_category[]" value="Penjualan">
+                            <div style="font-size:11.5px;font-weight:700;margin-bottom:4px;">Penjualan</div>
                             <input type="text" name="material_note[]" class="form-control"
-                                   placeholder="Catatan: Full-Print Sublimation / Non-Katun">
+                                   placeholder="Catatan bahan / spesifikasi">
                         </td>
                         <?php foreach (array_keys($sizes) as $szKey): ?>
                             <td>

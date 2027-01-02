@@ -137,9 +137,11 @@ function ensure_addon_schema(PDO $pdo): void
         $pdo->exec("ALTER TABLE invoices ADD COLUMN IF NOT EXISTS settled_amount NUMERIC(14,2) NOT NULL DEFAULT 0.00");
         $pdo->exec("ALTER TABLE invoices ADD COLUMN IF NOT EXISTS reject_note TEXT DEFAULT NULL");
         $pdo->exec("ALTER TABLE invoice_items ADD COLUMN IF NOT EXISTS size_prices_json TEXT DEFAULT NULL");
+        $pdo->exec("ALTER TABLE journal_entries ADD COLUMN IF NOT EXISTS receipt_image TEXT DEFAULT NULL");
         $pdo->exec("ALTER TABLE journal_entries ADD COLUMN IF NOT EXISTS is_non_cash SMALLINT NOT NULL DEFAULT 0");
         $pdo->exec("ALTER TABLE journal_entries ADD COLUMN IF NOT EXISTS is_correction SMALLINT NOT NULL DEFAULT 0");
         $pdo->exec("UPDATE accounts SET type = 'expense', normal_balance = 'debit' WHERE name IN ('CASHBACK', 'POIN') AND type <> 'expense'");
+        $pdo->exec("INSERT INTO accounts (code, name, type, normal_balance, fiscal_year, is_active) VALUES ('604', 'Biaya Produksi Lanyard', 'expense', 'debit', 2026, 1) ON CONFLICT (code) DO NOTHING");
         return;
     }
 
@@ -163,7 +165,8 @@ function ensure_addon_schema(PDO $pdo): void
     }
 
     $journalCols = [
-        'is_non_cash'   => "ALTER TABLE `journal_entries` ADD COLUMN `is_non_cash` TINYINT(1) NOT NULL DEFAULT 0 AFTER `payment_method`",
+        'receipt_image' => "ALTER TABLE `journal_entries` ADD COLUMN `receipt_image` LONGTEXT DEFAULT NULL AFTER `payment_method`",
+        'is_non_cash'   => "ALTER TABLE `journal_entries` ADD COLUMN `is_non_cash` TINYINT(1) NOT NULL DEFAULT 0 AFTER `receipt_image`",
         'is_correction' => "ALTER TABLE `journal_entries` ADD COLUMN `is_correction` TINYINT(1) NOT NULL DEFAULT 0 AFTER `is_non_cash`",
     ];
     $stmtJCol = $pdo->prepare(
@@ -187,6 +190,7 @@ function ensure_addon_schema(PDO $pdo): void
     }
 
     $pdo->exec("UPDATE `accounts` SET `type` = 'expense', `normal_balance` = 'debit' WHERE `name` IN ('CASHBACK', 'POIN') AND `type` <> 'expense'");
+    $pdo->exec("INSERT INTO `accounts` (`code`, `name`, `type`, `normal_balance`, `fiscal_year`, `is_active`) VALUES ('604', 'Biaya Produksi Lanyard', 'expense', 'debit', 2026, 1) ON DUPLICATE KEY UPDATE `is_active` = 1");
 
     $pdo->exec(
         "CREATE TABLE IF NOT EXISTS `order_hpp_costs` (

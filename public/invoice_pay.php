@@ -56,9 +56,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 if ($currentRemaining <= 0) {
                     throw new RuntimeException('Nota ini sudah berstatus Lunas.');
                 }
-                if ($payAmount > $currentRemaining) {
-                    throw new RuntimeException('Nominal bayar melebihi sisa kekurangan (' . format_rupiah($currentRemaining) . ').');
-                }
 
                 $newPaid = (float)$lockedInv['paid_amount'] + $payAmount;
                 $newRemaining = max(0.0, (float)$lockedInv['grand_total'] - $newPaid);
@@ -214,10 +211,10 @@ require __DIR__ . '/../includes/header.php';
                         </div>
                         <div class="form-group col-12">
                             <label class="form-label" for="payAmount">Nominal Pembayaran (Rp) *</label>
-                            <input type="number" min="1" max="<?= (int)ceil((float)$invoice['remaining_amount']) ?>" step="100"
+                            <input type="number" min="1" step="1"
                                    name="amount" id="payAmount" class="form-control text-right" required
                                    value="<?= e($_POST['amount'] ?? (string)(int)$invoice['remaining_amount']) ?>">
-                            <span class="form-hint">Maksimal <?= e(format_rupiah($invoice['remaining_amount'])) ?>.</span>
+                            <span class="form-hint">Sisa kekurangan saat ini: <?= e(format_rupiah($invoice['remaining_amount'])) ?> (nominal bebas, tidak dibatasi max).</span>
                         </div>
                         <div class="form-group col-12">
                             <label class="form-label" for="payNotes">Catatan</label>

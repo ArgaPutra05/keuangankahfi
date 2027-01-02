@@ -72,7 +72,7 @@ document.addEventListener('DOMContentLoaded', () => {
     new Chart(compCtx, {
       type: 'bar',
       data: {
-        labels: ['Pendapatan / Penjualan', 'HPP Produksi', 'Beban Operasional', 'Laba / Rugi Bersih'],
+        labels: ['Pendapatan / Penjualan', 'HPP Produksi', 'Biaya Operasional', 'Laba / Rugi Bersih'],
         datasets: [
           {
             label: 'Nilai Bulanan (Rp)',

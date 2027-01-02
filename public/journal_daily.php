@@ -197,7 +197,10 @@ require __DIR__ . '/../includes/header.php';
                         <?php $running += ((float)$row['debit'] - (float)$row['credit']); ?>
                         <tr>
                             <td>
-                                <?php if (!empty($row['invoice_id']) && !empty($row['invoice_no'])): ?>
+                                <?php if (!empty($row['receipt_image'])): ?>
+                                    <button type="button" class="btn btn-outline btn-sm view-receipt-btn"
+                                            data-img="<?= e($row['receipt_image']) ?>">Lihat Nota</button>
+                                <?php elseif (!empty($row['invoice_id']) && !empty($row['invoice_no'])): ?>
                                     <a href="invoice_print.php?id=<?= (int)$row['invoice_id'] ?>" target="_blank" style="text-decoration:underline;font-weight:700;">
                                         <?= e($row['invoice_no']) ?>
                                     </a>
